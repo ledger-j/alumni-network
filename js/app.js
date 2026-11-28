@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const pageCache = {};
   async function fetchPage(name) {
     if (pageCache[name] != null) return pageCache[name];
-    const res = await fetch(routes[name] + '?v=14');
+    const res = await fetch(routes[name] + '?v=15');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const html = await res.text();
     pageCache[name] = html;
@@ -380,6 +380,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Waitlist is the hero action; sign-in is a quiet link for members ---
+    // Questions on (switch in #lp-wl-done): Join hands the visitor to waitlist.html. Off: the form saves
+    // the spot itself. Must run before the mount below.
+    window.UCSurveyV2?.handoff(document.getElementById('lp-wl'), document.getElementById('lp-wl-done'), { source: 'landing', to: 'waitlist.html#join' });
     window.UCWaitlist?.mount(document.getElementById('lp-wl'), document.getElementById('lp-wl-done'), { source: 'landing' });
     document.getElementById('lp-wl-signin')?.addEventListener('click', (e) => { e.preventDefault(); openSignin(); });
     const toWaitlist = (e) => {
