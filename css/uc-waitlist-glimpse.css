@@ -1,0 +1,322 @@
+/* ==========================================================================
+   UniCircle waitlist — "Product glimpse" design (waitlist.html)
+   One moving thing: the phone in the hero plays a short example (need → sample
+   alumna open to help → first message). Everything else is static, with a
+   crisper, app-like card style. Scoped to html.uc-glimpse; loaded after uc-orbit.css.
+   Motion lives only inside @media (prefers-reduced-motion: no-preference), so
+   reduced motion (and ?still) shows the final frame.
+   ========================================================================== */
+.uc-glimpse {
+  --a4-line: rgba(43, 42, 38, .12);
+  --a4-line-2: rgba(43, 42, 38, .07);
+  --a4-frost: #f1efe9;
+  --a4-indigo: #4a4fb5;        /* text-safe indigo (5.8:1 on its soft tint) */
+  --a4-indigo-soft: #eceefb;
+  --a4-avatar: #d9dcf7;
+  --a4-open: #1f6b45;          /* "open to help" text (5.6:1 on its soft tint) */
+  --a4-open-soft: #e3f3ea;
+  --a4-open-dot: #2fa36b;
+  --a4-shadow: 0 1px 0 rgba(43, 42, 38, .04), 0 12px 30px -16px rgba(43, 42, 38, .28);
+  --a4-r: 20px;
+}
+
+/* ---- nav: a touch more solid ---- */
+.uc-glimpse .uc-navpill { background: rgba(255, 255, 255, .84); border-color: var(--a4-line); }
+
+/* ==========================================================================
+   HERO: copy left, phone right; the three reasons as a row of cards below
+   ========================================================================== */
+.uc-glimpse .uc-v2-sides { --clear: 620px; }
+.uc-glimpse .uc-v2-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 28vw, 340px);
+  grid-template-areas: "h1 mock" "lead mock" "form mock" "more more";
+  grid-template-rows: auto auto 1fr auto;
+  column-gap: clamp(40px, 7vw, 112px);
+  align-items: start;
+  text-align: left;
+  padding: 128px max(16px, calc((100% - 1152px) / 2)) 72px;
+}
+.uc-glimpse .uc-v2-hero > .uc-hero-h1 { grid-area: h1; }
+.uc-glimpse .uc-v2-hero > .uc-lead { grid-area: lead; }
+.uc-glimpse .uc-v2-herogrid { display: contents; }
+.uc-glimpse .uc-v2-herogrid > .uc-s-wl { grid-area: form; margin: 0; max-width: 440px; }
+.uc-glimpse .uc-v2-heromore { grid-area: more; margin-top: 64px; }
+.uc-glimpse .a4-glimpse { grid-area: mock; }
+
+.uc-glimpse .uc-v2-hero .uc-hero-h1 {
+  font-size: clamp(68px, 9.4vw, 132px); line-height: .92; letter-spacing: -.025em; margin: 0 0 22px;
+}
+.uc-glimpse .uc-v2-hero .uc-lead { max-width: 560px; margin: 0 0 30px; font-size: clamp(17px, 1.45vw, 19px); line-height: 1.6; }
+
+/* hero join card: solid, crisp */
+.uc-glimpse .uc-v2-hero .uc-s-wl {
+  background: #fff; border: 1px solid var(--a4-line); border-radius: 22px;
+  box-shadow: var(--a4-shadow); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.uc-glimpse .uc-v2-hero .uc-s-wl p { color: var(--uc-ink-2); }
+
+/* the three reasons: three app-like cards with a round check */
+.uc-glimpse .uc-v2-hero .uc-v2-value { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.uc-glimpse .uc-v2-hero .uc-v2-value li {
+  padding: 22px 22px 24px; border-radius: var(--a4-r); background: #fff;
+  border: 1px solid var(--a4-line); box-shadow: var(--a4-shadow); font-size: 15px; line-height: 1.6;
+}
+.uc-glimpse .uc-v2-hero .uc-v2-value li::before {
+  position: static; display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 14px;
+  border-radius: 50%; background: var(--a4-open-soft); color: var(--a4-open); font-size: 14px;
+}
+.uc-glimpse .uc-v2-hero .uc-v2-value b { display: block; margin-bottom: 4px; font-size: 16px; }
+.uc-glimpse .uc-v2 .uc-v2-hero .uc-v2-proof, .uc-glimpse .uc-v2-hero .uc-v2-proof { margin-top: 18px; text-align: left; }
+
+/* ==========================================================================
+   THE PHONE (the one animated element)
+   ========================================================================== */
+.uc-glimpse .a4-glimpse { position: relative; z-index: 0; align-self: center; justify-self: center; width: 100%; max-width: 330px; }
+
+/* the circle behind it: a flat tinted disc and two rings; dots in the map's colours (red alumni, blue students) */
+.uc-glimpse .a4-orbit { position: absolute; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; z-index: -1; }
+.uc-glimpse .a4-orbit--a { width: 400px; height: 400px; margin: -200px 0 0 -200px; background: var(--a4-indigo-soft); }
+.uc-glimpse .a4-orbit--b { width: 540px; height: 540px; margin: -270px 0 0 -270px; border: 1px solid rgba(74, 79, 181, .16); transform: rotate(-38deg); }
+.uc-glimpse .a4-orbit--c { width: 470px; height: 470px; margin: -235px 0 0 -235px; border: 1px dashed rgba(74, 79, 181, .22); transform: rotate(118deg); }
+.uc-glimpse .a4-orbit--b::before, .uc-glimpse .a4-orbit--b::after, .uc-glimpse .a4-orbit--c::before {
+  content: ""; position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--uc-bg);
+}
+.uc-glimpse .a4-orbit--b::before { top: -6px; background: #d64541; }
+.uc-glimpse .a4-orbit--b::after { bottom: -6px; background: #2f6fdb; width: 9px; height: 9px; margin-left: -4.5px; bottom: -4.5px; }
+.uc-glimpse .a4-orbit--c::before { top: -5px; width: 10px; height: 10px; margin-left: -5px; background: var(--a4-indigo); }
+
+.uc-glimpse .a4-phone {
+  position: relative; padding: 10px; border-radius: 48px; background: #2b2a26;
+  box-shadow: inset 0 0 0 1.5px #55534c, 0 40px 70px -30px rgba(43, 42, 38, .55), 0 14px 24px -14px rgba(43, 42, 38, .35);
+}
+.uc-glimpse .a4-screen {
+  position: relative; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 38px; background: var(--uc-bg); font-family: var(--uc-font-body); color: var(--uc-ink);
+}
+.uc-glimpse .a4-island { width: 84px; height: 22px; margin: 10px auto 0; border-radius: 999px; background: #2b2a26; }
+.uc-glimpse .a4-apphead {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 16px 12px; border-bottom: 1px solid var(--a4-line-2);
+}
+.uc-glimpse .a4-appname { display: inline-flex; align-items: center; gap: 8px; font-family: var(--uc-font-display); font-size: 21px; line-height: 1; }
+.uc-glimpse .a4-appname img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.uc-glimpse .a4-example {
+  padding: 4px 10px; border-radius: 999px; border: 1px dashed var(--a4-indigo);
+  background: var(--a4-indigo-soft); color: var(--a4-indigo); font-size: 12px; font-weight: 700; letter-spacing: .02em;
+}
+
+.uc-glimpse .a4-thread { display: flex; flex-direction: column; gap: 10px; padding: 16px 14px 14px; background: var(--a4-frost); flex: 1; }
+.uc-glimpse .a4-thread p { margin: 0; }
+.uc-glimpse .a4-need, .uc-glimpse .a4-msg {
+  align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 18px 18px 6px 18px;
+  background: var(--uc-ink); color: var(--uc-bg); font-size: 14px; line-height: 1.4; font-weight: 500;
+  transform-origin: 100% 100%;
+}
+.uc-glimpse .a4-match {
+  align-self: center; display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--uc-ink-2);
+}
+.uc-glimpse .a4-match::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--a4-indigo); box-shadow: 9px 0 0 rgba(74, 79, 181, .55), 18px 0 0 rgba(74, 79, 181, .25); margin-right: 18px; }
+
+.uc-glimpse .a4-card {
+  display: grid; grid-template-columns: 42px minmax(0, 1fr); column-gap: 11px; row-gap: 8px; align-items: center;
+  padding: 13px 13px 14px; border-radius: 16px; background: #fff; border: 1px solid var(--a4-line);
+  box-shadow: 0 8px 20px -12px rgba(43, 42, 38, .3);
+}
+.uc-glimpse .a4-ava {
+  position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+  background: var(--a4-avatar); font-family: var(--uc-font-display); font-size: 17px; color: var(--uc-ink);
+}
+.uc-glimpse .a4-ava::after {
+  content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--a4-open-dot); box-shadow: 0 0 0 2.5px #fff;
+}
+.uc-glimpse .a4-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.uc-glimpse .a4-who b { font-size: 13.5px; line-height: 1.25; }
+.uc-glimpse .a4-who small { font-size: 12px; color: var(--uc-muted); }
+.uc-glimpse .a4-card .a4-path { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.45; color: var(--uc-ink-2); }
+.uc-glimpse .a4-open {
+  grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px 5px 8px; border-radius: 999px; background: var(--a4-open-soft); color: var(--a4-open);
+  font-size: 11.5px; font-weight: 700; transform-origin: 0 50%;
+}
+.uc-glimpse .a4-open::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--a4-open-dot); }
+
+.uc-glimpse .a4-progress { display: flex; gap: 6px; padding: 14px 18px 8px; background: var(--uc-bg); border-top: 1px solid var(--a4-line-2); }
+.uc-glimpse .a4-seg { position: relative; flex: 1; height: 4px; border-radius: 4px; background: rgba(43, 42, 38, .1); overflow: hidden; }
+.uc-glimpse .a4-seg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--a4-indigo); transform-origin: 0 50%; }
+.uc-glimpse .a4-homebar { width: 110px; height: 5px; margin: 8px auto 9px; border-radius: 999px; background: rgba(43, 42, 38, .8); }
+
+/* pause / play: a real control (WCAG 2.2.2), shown by js/uc-waitlist-glimpse.js, hidden under reduced motion */
+.uc-glimpse .a4-pause {
+  position: absolute; right: -14px; bottom: 54px; width: 38px; height: 38px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--a4-line); background: #fff; box-shadow: var(--a4-shadow); cursor: pointer;
+  display: grid; place-items: center;
+}
+.uc-glimpse .a4-pause[hidden] { display: none; }
+.uc-glimpse .a4-pause::before {
+  content: ""; width: 10px; height: 12px;
+  background: linear-gradient(90deg, var(--uc-ink) 0 3.5px, transparent 3.5px 6.5px, var(--uc-ink) 6.5px 10px);
+}
+.uc-glimpse .a4-pause[aria-pressed="true"]::before {
+  width: 0; height: 0; margin-left: 3px; background: none;
+  border-style: solid; border-width: 6.5px 0 6.5px 11px; border-color: transparent transparent transparent var(--uc-ink);
+}
+.uc-glimpse .a4-pause:hover { border-color: rgba(43, 42, 38, .3); }
+.uc-glimpse .a4-pause:focus-visible { outline: 2px solid var(--uc-focus); outline-offset: 3px; border-radius: 50%; }
+
+/* ---- the sequence (12 s loop, calm): need · matched · card · open to help · first message · hold · fade ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-anim,
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-seg::after { animation: 12s cubic-bezier(0.22, 1, 0.36, 1) infinite both; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-need  { animation-name: a4-need; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-match { animation-name: a4-match; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-card  { animation-name: a4-card; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-open  { animation-name: a4-open; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-msg   { animation-name: a4-msg; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-seg--1::after { animation-name: a4-seg1; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-seg--2::after { animation-name: a4-seg2; }
+  .uc-glimpse .a4-glimpse:not(.a4-still) .a4-seg--3::after { animation-name: a4-seg3; }
+  .uc-glimpse .a4-glimpse.a4-paused .a4-anim, .uc-glimpse .a4-glimpse.a4-offscreen .a4-anim,
+  .uc-glimpse .a4-glimpse.a4-paused .a4-seg::after, .uc-glimpse .a4-glimpse.a4-offscreen .a4-seg::after { animation-play-state: paused; }
+}
+@keyframes a4-need  { 0%, 2%  { opacity: 0; transform: translateY(10px) scale(.94); } 7%, 90%  { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+@keyframes a4-match { 0%, 10% { opacity: 0; } 14%, 90% { opacity: 1; } 95%, 100% { opacity: 0; } }
+@keyframes a4-card  { 0%, 15% { opacity: 0; transform: translateY(16px) scale(.97); } 21%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+@keyframes a4-open  { 0%, 23% { opacity: 0; transform: scale(.6); } 26% { opacity: 1; transform: scale(1.06); } 28%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+@keyframes a4-msg   { 0%, 31% { opacity: 0; transform: translateY(10px) scale(.94); } 36%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+@keyframes a4-seg1  { 0%, 2%  { transform: scaleX(0); } 7%, 92%  { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes a4-seg2  { 0%, 15% { transform: scaleX(0); } 21%, 92% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes a4-seg3  { 0%, 31% { transform: scaleX(0); } 36%, 92% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .uc-glimpse .a4-anim, .uc-glimpse .a4-seg::after { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .uc-glimpse .a4-pause { display: none; }
+}
+
+/* ==========================================================================
+   SECTIONS: crisper, app-like cards
+   ========================================================================== */
+.uc-glimpse .uc-v2-head > .uc-eyebrow {
+  display: inline-flex; align-items: center; padding: 7px 15px; border-radius: var(--uc-r-pill);
+  background: #fff; border: 1px solid var(--a4-line); font-size: 13px; letter-spacing: .12em;
+}
+/* Questions and Waitlist carry their label outside a .uc-v2-head: same chip */
+.uc-glimpse #faq .uc-s-inner > .uc-eyebrow, .uc-glimpse .uc-s-cta-copy > .uc-eyebrow {
+  display: inline-flex; align-items: center; padding: 7px 15px; border-radius: var(--uc-r-pill);
+  background: #fff; border: 1px solid var(--a4-line); color: var(--uc-ink); font-size: 13px; letter-spacing: .12em;
+}
+@media (min-width: 600px) {
+  .uc-glimpse .uc-v2 .uc-v2-head > .uc-eyebrow, .uc-glimpse .uc-v2-head > .uc-eyebrow,
+  .uc-glimpse #faq .uc-s-inner > .uc-eyebrow, .uc-glimpse .uc-s-cta-copy > .uc-eyebrow { font-size: 14px; }
+}
+
+/* How it works: each step is a card with its own little screen on top */
+.uc-glimpse .uc-v2-steps-line { gap: 16px; }
+.uc-glimpse .uc-v2-steps-line li {
+  display: flex; flex-direction: column; padding: 10px 10px 24px; border-radius: 24px;
+  background: #fff; border: 1px solid var(--a4-line); box-shadow: var(--a4-shadow);
+}
+.uc-glimpse .uc-v2-steps-line .a4-ill {
+  order: -1; display: block; width: 100%; height: auto; aspect-ratio: 240 / 124; margin-bottom: 18px;
+  border-radius: 16px; background: var(--a4-frost);
+}
+.uc-glimpse .uc-v2-steps-line li::before {
+  content: "Step " counter(s, decimal-leading-zero); align-self: flex-start; margin: 0 12px 12px;
+  padding: 5px 11px; border-radius: 999px; background: var(--a4-indigo-soft); color: var(--a4-indigo);
+  font: 700 12px/1.2 var(--uc-font-body); letter-spacing: .04em;
+}
+.uc-glimpse .uc-v2-steps-line b, .uc-glimpse .uc-v2-steps-line li > span { padding: 0 12px; }
+.uc-glimpse .uc-v2-steps-line b { font-size: 17px; line-height: 1.35; }
+/* illustration colours */
+.uc-glimpse .a4-ill .k { fill: var(--uc-ink); }
+.uc-glimpse .a4-ill .pp { fill: rgba(250, 249, 246, .9); }
+.uc-glimpse .a4-ill .ps { fill: rgba(250, 249, 246, .5); }
+.uc-glimpse .a4-ill .w { fill: #fff; stroke: rgba(43, 42, 38, .14); stroke-width: 1; }
+.uc-glimpse .a4-ill .f1 { opacity: .8; }
+.uc-glimpse .a4-ill .f2 { opacity: .55; }
+.uc-glimpse .a4-ill .m { fill: rgba(43, 42, 38, .16); }
+.uc-glimpse .a4-ill .is { fill: var(--a4-indigo-soft); stroke: var(--a4-indigo); stroke-width: 1.2; }
+.uc-glimpse .a4-ill .i { fill: var(--a4-indigo); }
+.uc-glimpse .a4-ill .av { fill: var(--a4-avatar); }
+.uc-glimpse .a4-ill .g { fill: var(--a4-open-dot); stroke: #fff; stroke-width: 2; }
+.uc-glimpse .a4-ill .gs { fill: var(--a4-open-soft); }
+.uc-glimpse .a4-ill .gt { fill: var(--a4-open); opacity: .55; }
+.uc-glimpse .a4-ill .tk { fill: none; stroke: var(--a4-indigo); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the sample alumni: one grouped list, like a screen in the app */
+.uc-glimpse .uc-wl-mentor-demo {
+  gap: 0; overflow: hidden; border-radius: 24px; background: #fff;
+  border: 1px solid var(--a4-line); box-shadow: var(--a4-shadow);
+}
+.uc-glimpse .uc-wl-offer { align-items: center; padding: 18px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.uc-glimpse .uc-wl-offer + .uc-wl-offer { border-top: 1px solid var(--a4-line-2); }
+.uc-glimpse .uc-wl-offer .uc-avatar-initials { position: relative; width: 52px; height: 52px; font-size: 20px; background: var(--a4-avatar); }
+.uc-glimpse .uc-wl-offer .uc-avatar-initials::after {
+  content: ""; position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--a4-open-dot); box-shadow: 0 0 0 2.5px #fff;
+}
+.uc-glimpse .uc-wl-offer b { font-size: 15px; }
+.uc-glimpse .uc-wl-mentor-demo .uc-wl-note { margin: 0; padding: 12px 22px; background: #f7f6f2; border-top: 1px solid var(--a4-line-2); }
+
+/* For alumni */
+.uc-glimpse .uc-s-grid-3 { gap: 16px; }
+.uc-glimpse .uc-s-card { background: #fff; border-color: var(--a4-line); border-radius: var(--a4-r); box-shadow: var(--a4-shadow); }
+.uc-glimpse .uc-s-grid-3 .uc-s-icon { width: 42px; height: 42px; border-radius: 13px; background: var(--a4-indigo-soft); color: var(--a4-indigo); font-size: 19px; }
+
+/* The map */
+.uc-glimpse .uc-s-figure { border-radius: 24px; border-color: var(--a4-line); box-shadow: var(--a4-shadow); }
+
+/* Questions: one grouped list */
+.uc-glimpse .uc-s-faq {
+  overflow: hidden; border: 1px solid var(--a4-line); border-radius: 24px; background: #fff; box-shadow: var(--a4-shadow);
+}
+.uc-glimpse .uc-s-faq details { border-bottom: 1px solid var(--a4-line-2); }
+.uc-glimpse .uc-s-faq details:last-child { border-bottom: 0; }
+.uc-glimpse .uc-s-faq summary { padding: 20px 64px 20px 24px; font-size: 17px; }
+.uc-glimpse .uc-s-faq summary:focus-visible { outline-offset: -4px; border-radius: 12px; }
+.uc-glimpse .uc-s-faq summary::after {
+  top: 50%; right: 20px; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--a4-frost); color: var(--uc-ink); font-size: 20px; line-height: 1;
+}
+.uc-glimpse .uc-s-faq details[open] summary::after { background: var(--uc-ink); color: var(--uc-bg); }
+.uc-glimpse .uc-s-faq details p { padding: 0 24px; margin-bottom: 22px; }
+
+/* Join: the form card solid and crisp (the form itself keeps every state from the shared CSS) */
+.uc-glimpse #join .uc-wl-card {
+  background: #fff; border: 1px solid var(--a4-line); border-radius: 26px;
+  box-shadow: var(--a4-shadow); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+
+/* ==========================================================================
+   RESPONSIVE
+   ========================================================================== */
+@media (max-width: 1100px) {
+  .uc-glimpse .uc-v2-hero .uc-v2-value { grid-template-columns: minmax(0, 1fr); max-width: 640px; }
+}
+@media (max-width: 900px) {
+  .uc-glimpse .uc-v2-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "h1" "lead" "mock" "form" "more";
+    grid-template-rows: none;
+    padding: 116px 16px 56px;
+  }
+  .uc-glimpse .a4-glimpse { max-width: 310px; margin: 10px 0 56px; }
+  .uc-glimpse .uc-v2-herogrid > .uc-s-wl { max-width: 520px; }
+  .uc-glimpse .uc-v2-heromore { margin-top: 40px; }
+  /* reasons on phones: check on the left, so each card is short */
+  .uc-glimpse .uc-v2-hero .uc-v2-value { gap: 12px; }
+  .uc-glimpse .uc-v2-hero .uc-v2-value li { position: relative; padding: 18px 18px 18px 60px; }
+  .uc-glimpse .uc-v2-hero .uc-v2-value li::before { position: absolute; left: 18px; top: 18px; margin: 0; }
+  .uc-glimpse .a4-orbit--a { width: 340px; height: 340px; margin: -170px 0 0 -170px; }
+  .uc-glimpse .a4-orbit--b { width: 440px; height: 440px; margin: -220px 0 0 -220px; }
+  .uc-glimpse .a4-orbit--c { width: 390px; height: 390px; margin: -195px 0 0 -195px; }
+}
+@media (max-width: 420px) {
+  .uc-glimpse .a4-pause { right: -8px; }
+  .uc-glimpse .uc-wl-offer { padding: 16px 16px; }
+  .uc-glimpse .uc-wl-mentor-demo .uc-wl-note { padding: 12px 16px; }
+  .uc-glimpse .uc-s-faq summary { padding-left: 18px; }
+  .uc-glimpse .uc-s-faq details p { padding: 0 18px; }
+}

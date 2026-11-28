@@ -2,6 +2,11 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-28 - Maxime (with Claude) - maxime/waitlist-questions-on
+- Changed: waitlist questions on. `waitlist.html` = one-page story + join form with the 7 questions at `#join`, "product glimpse" design (`css/uc-waitlist-glimpse.css`, `js/uc-waitlist-glimpse.js`). Home page and the 6 topic pages hand the visitor to `waitlist.html#join` (details filled in, nothing saved before Join). `waitlist-v2.html` forwards. `privacy.html` waitlist row lists the answers. `sw.js` uc-v9.
+- Unverified: whether the live PocketBase `waitlist` collection has the 7 answer fields. The only `pb schema waitlist_answers_schema` run (24 Nov 15:13 UTC) ended with exit 1. No real sign-up against `api.unicircle.eu`; the click test used a local mock.
+- Needs a human: Jean confirms the answer fields (or says why the script exited 1) BEFORE deploying, or every answer is dropped silently. `sw.js` review (CODEOWNERS). Then deploy (UNICI-64).
+
 ## 2026-11-25 - Claude - claude/learnings-2026-11-25
 - Changed: PRs #11, #12, #13, #10, #17, #18 merged into `uc-next`. Live on KAS at d493dd7, VERIFIED 115/115. LMS: pb_hooks + init_schema applied (round-2 collections + `jev_memory`), PocketBase backup `pre-deploy-latest.zip` taken before deploy. DECISIONS.md rows for sign-up, tester access, cover spec, Jev and deploy filter added.
 - Unverified: real-mic and real-Gemini tests not yet done. `verify_points` / `verify_waitlist` fail only on Windows local.

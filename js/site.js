@@ -9,7 +9,7 @@
        …page content (use classes from css/site.css)…
        <div data-site-cta data-title="Optional heading"></div>
        <div data-site-footer></div>
-   Scripts: js/uc-waitlist-form.js then js/site.js (both defer).
+   Scripts: js/uc-waitlist-form.js, js/uc-survey-v2.js, then js/site.js (all defer).
    ========================================================================== */
 (function () {
   'use strict';
@@ -81,8 +81,12 @@
       + '<p class="uc-err" role="alert" hidden></p></form>'
       + '<div class="uc-s-done" id="site-wl-done" hidden tabindex="-1"><div class="uc-s-done-mark" aria-hidden="true">✓</div>'
       + '<h3 class="uc-serif">You’re in the circle.</h3><p data-done-msg></p>'
+      + '<div class="uc-v2-survey" data-survey="on" hidden></div>'
       + '<button type="button" class="uc-btn-ghost" data-share>Copy invite link</button></div>'
       + '</div></div></section>';
+    // Questions on (switch in #site-wl-done): Join hands the visitor to waitlist.html. Off: the form saves
+    // the spot itself. Must run before the mount below.
+    window.UCSurveyV2?.handoff(document.getElementById('site-wl'), document.getElementById('site-wl-done'), { source, to: 'waitlist.html#join' });
     if (window.UCWaitlist) {
       window.UCWaitlist.mount(document.getElementById('site-wl'), document.getElementById('site-wl-done'), { source });
     }

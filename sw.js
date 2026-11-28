@@ -1,6 +1,6 @@
 /* UniCircle service worker: app-shell precache + offline fallback.
    Bump VERSION on every deploy that changes a precached file. */
-const VERSION = 'uc-v8';
+const VERSION = 'uc-v9';
 const CACHE = 'unicircle-' + VERSION;
 
 // App shell: plain paths; cache-busting ?v= query strings are ignored on lookup.
@@ -10,7 +10,7 @@ const SHELL = [
   '/css/uc-orbit.css', '/css/pages.css', '/css/p-feed.css', '/css/p-network.css',
   '/css/p-events-jobs.css', '/css/p-mentoring-cases.css', '/css/p-map.css', '/css/p-profile.css', '/css/p-profile2.css', '/css/uc-collab.css', '/css/uc-chat.css',
   '/js/uc-theme.js', '/js/uc-constellation.js', '/js/app.js', '/js/unicircle.js', '/js/uc-media.js', '/js/uc-chat.js', '/js/uc-collab.js',
-  '/js/pages/_shared.js', '/js/uc-waitlist-form.js', '/js/uc-map.js',
+  '/js/pages/_shared.js', '/js/uc-waitlist-form.js', '/js/uc-survey-v2.js', '/js/uc-map.js',
   '/js/pages/feed.js', '/js/pages/network.js', '/js/pages/map.js',
   '/js/pages/mentoring.js', '/js/pages/events.js', '/js/pages/pbl-hub.js',
   '/js/pages/jobs.js', '/js/pages/profile.js', '/js/pages/profile-deep.js', '/js/pages/profile-points.js',

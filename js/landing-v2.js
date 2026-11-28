@@ -53,8 +53,17 @@
   }
   // Sign-ups are tagged per page and form (landing-v2-hero, landing-brunson-v2-join, …).
   const page = location.pathname.split('/').pop().replace(/\.html$/, '') || 'landing-v2';
+  // Handed over by another page's form (home page, topic pages: js/uc-survey-v2.js → handoff): the closing
+  // form starts filled in, keeps that form's tag (landing, page-map, …) and comes into view. prefill() runs
+  // once and before the forms are set up, so the questions start from the chosen role.
+  const handed = survey ? survey.prefill($('#v2-wl-join')) : null;
   mountForm($('#v2-wl-hero'), $('#v2-wl-hero-done'), page + '-hero');
-  mountForm($('#v2-wl-join'), $('#v2-wl-join-done'), page + '-join');
+  mountForm($('#v2-wl-join'), $('#v2-wl-join-done'), (handed && handed.source) || page + '-join');
+  if (handed && survey.enabled($('#v2-wl-join-done .uc-v2-survey'))) {
+    const note = $('#wl-handoff');
+    if (note) note.hidden = false;
+    requestAnimationFrame(() => { const j = $('#join'); if (j) j.scrollIntoView({ block: 'start' }); });
+  }
   // Invite link → this page (the shared form's own share button points at waitlist.html).
   if (survey) $$('[data-share-v2]').forEach((b) => survey.bindShare(b));
   // Links to the waitlist page (nav, hero, footer) keep this visit's channel tag and test settings,
