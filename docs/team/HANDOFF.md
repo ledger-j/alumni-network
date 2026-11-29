@@ -2,6 +2,11 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-29 - Maxime (with Claude) - maxime/waitlist-team-section
+- Changed: `waitlist.html` gets a "Who builds this" section after the hero (team photo `assets/img/team.jpg` + short text on why alumni) and an italic line under the "For alumni" paragraph. Styles at the end of `css/uc-waitlist-glimpse.css` (`?v=20261129`). Everyone in the photo agreed to be on the site (Maxime).
+- Unverified: the "over 95,000" alumni number has no source yet (Maxime's figure). Not deployed.
+- Needs a human: deploy with the next release (UNICI-64), after the drift check.
+
 ## 2026-11-28 - Maxime (with Claude) - maxime/waitlist-questions-on
 - Changed: waitlist questions on. `waitlist.html` = one-page story + join form with the 7 questions at `#join`, "product glimpse" design (`css/uc-waitlist-glimpse.css`, `js/uc-waitlist-glimpse.js`). Home page and the 6 topic pages hand the visitor to `waitlist.html#join` (details filled in, nothing saved before Join). `waitlist-v2.html` forwards. `privacy.html` waitlist row lists the answers. `sw.js` uc-v9.
 - Unverified: whether the live PocketBase `waitlist` collection has the 7 answer fields. The only `pb schema waitlist_answers_schema` run (24 Nov 15:13 UTC) ended with exit 1. No real sign-up against `api.unicircle.eu`; the click test used a local mock.
