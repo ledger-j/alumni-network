@@ -1,347 +1,246 @@
-/* UniCircle page module: #pbl-hub (Case Hub) — see js/pages/_shared.js for the contract.
+/* UniCircle page module: #pbl-hub, the Case Hub (see js/pages/_shared.js for the contract).
 
-   Problem-based cases that students and alumni solve together.
-   - Honours #pbl-hub?id=<slug> (scroll, highlight, expand) and
-     #pbl-hub?topic=…&course=…&q=… (filters). Filter changes rewrite the hash
-     with history.replaceState (no re-render).
-   - Upvotes: once per viewer per approach (UCP.store 'case_votes'), toggleable.
-   - "Post a case": local draft kept in UCP.store 'case_drafts' and labelled
-     "Draft — visible only to you"; signed-in members can also share it on the
-     live feed (POST posts).
-   - Emits: #network?q=<author name | topic>.
-   This module deliberately uses .uc-ch-* selectors (not .pbl-case-card /
-   .upvote-widget / #pbl-create-modal) so app.js's legacy initPblInteractivity()
-   finds nothing and cannot double-toggle votes. */
+   Cases are `posts` with kind="case" (title + text, optional media). List with search, tag chips
+   and sort; create a case (dialog, title + text; draft kept on this device and labelled);
+   open a case (#pbl-hub?id=<postId>) → thread from `comments` (one-level replies, delete own),
+   upvote via `post_likes`, "Share to feed" link #feed?post=<id>.                              */
 (function () {
   'use strict';
   window.UCPages = window.UCPages || {};
 
-  const TOPICS = ['Finance', 'Strategy', 'Marketing', 'Data & Analytics', 'Sustainability', 'Operations', 'Entrepreneurship'];
-
-  // Sample cases — fictional people and situations, labelled "Sample case".
-  const SAMPLE_CASES = [
-    {
-      slug: 'hedging-through-a-rate-shock', topic: 'Finance', course: 'International Financial Management', level: 'Advanced',
-      author: { name: 'Maya Lindqvist', role: 'M.Sc. student' },
-      title: 'Hedging an equity portfolio through a sudden rate shock',
-      desc: 'In a tutorial we debated whether bear-put spreads can protect an equity portfolio when a central bank surprises the market with a rate move. Under sudden volatility shifts, simple delta hedging breaks down. How do practitioners manage gamma and vega exposure in that situation without giving up too much return?',
-      solutions: [
-        { name: 'Tomás Ferreira', role: 'Portfolio risk manager', votes: 28,
-          text: 'Delta-gamma neutral models struggle when the whole volatility smile shifts. In practice many desks add further out-of-the-money puts so the book stays vega-positive — the hedge gains when volatility spikes — and scale in with ratio spreads to keep the premium cost manageable.' },
-        { name: 'Hannah Weiss', role: 'Quantitative risk analyst', votes: 14,
-          text: 'Rebalancing on a fixed timetable can hurt you during a shock. Consider threshold-based triggers — for example, rebalance only after the underlying moves more than about 1.5 standard deviations. You avoid over-trading costs and keep coverage when liquidity thins out.' }
-      ]
-    },
-    {
-      slug: 'startup-valuation-under-inflation', topic: 'Finance', course: 'Corporate Valuation', level: 'Intermediate',
-      author: { name: 'Jonas Pereira', role: 'B.Sc. student' },
-      title: 'Valuing an early-stage software company when costs inflate',
-      desc: 'DCF models assume fairly stable cost profiles, but young software companies are facing rising wage and capital costs. Do revenue multiples (EV/ARR) still work as an anchor, or should we use option-pricing approaches to capture the flexibility of an early-stage firm?',
-      solutions: [
-        { name: 'Claire Dubois', role: 'Corporate finance associate', votes: 19,
-          text: 'Multiples can mislead when capital costs squeeze terminal values. A blend works well: use an option-pricing view for operational flexibility, then sanity-check against multiples with an explicit inflation haircut. If you keep the DCF, stress-test the discount rate well above today\'s level.' }
-      ]
-    },
-    {
-      slug: 'churn-with-little-data', topic: 'Data & Analytics', course: 'Applied Machine Learning', level: 'Intermediate',
-      author: { name: 'Noah Becker', role: 'M.Sc. student' },
-      title: 'Predicting churn for a small platform with patchy data',
-      desc: 'Our project team is helping a small student-housing platform understand why tenants leave after one term. There are only about 800 users and the data is incomplete. Is a predictive churn model realistic, or should we start somewhere else?',
-      solutions: [
-        { name: 'Priya Nair', role: 'Data scientist', votes: 9,
-          text: 'With 800 users a model will mostly learn noise. Start with cohort tables and ten short exit interviews — you will likely find two or three drivers you can act on. Revisit modelling once events are logged consistently.' }
-      ]
-    },
-    {
-      slug: 'reusable-packaging-pilot', topic: 'Sustainability', course: 'Operations & Supply Chain', level: 'Intermediate',
-      author: { name: 'Aisha Rahman', role: 'B.Sc. student' },
-      title: 'Designing a reusable-packaging pilot that gives a clear answer',
-      desc: 'A mid-sized food producer wants to pilot reusable packaging with three regional retailers. Return rates are uncertain and cleaning adds cost. How would you design a pilot that tells you, within six months, whether to scale?',
-      solutions: []
-    },
-    {
-      slug: 'choosing-a-second-market', topic: 'Strategy', course: 'International Strategy', level: 'Advanced',
-      author: { name: 'Lea Novak', role: 'M.Sc. student' },
-      title: 'Which second market should a B2B software start-up enter?',
-      desc: 'A start-up that is profitable at home wants to expand. The founders are split between a larger neighbouring market with strong competition and a smaller one with no clear leader. Which criteria would you use to decide, and what would you test first?',
-      solutions: []
-    }
-  ].map((c) => Object.assign({ sample: true }, c));
-
-  function slugify(s) {
-    return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'case';
+  const DRAFT_KEY = 'case_draft';
+  const validId = (id) => /^[a-z0-9]{1,32}$/i.test(String(id || ''));
+  const ts = (iso) => { const t = Date.parse(String(iso || '').replace(' ', 'T')); return isNaN(t) ? 0 : t; };
+  function ago(iso) {
+    const t = ts(iso); if (!t) return '';
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + 'm ago';
+    if (s < 86400) return Math.round(s / 3600) + 'h ago';
+    if (s < 86400 * 30) return Math.round(s / 86400) + 'd ago';
+    return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   }
+  const tagsOf = (p) => String(p.tags || '').split(',').filter(Boolean);
+  const nameOf = (rec, key) => (rec.expand && rec.expand[key] && rec.expand[key].name) || 'A member';
 
   window.UCPages['pbl-hub'] = function (root) {
-    const UCP = window.UCP;
-    const UC = window.UC;
-    const page = root.querySelector('.uc-ch');
-    if (!page || !UCP) return;
-    const esc = UCP.esc;
+    const UCP = window.UCP, esc = UCP.esc;
+    const $ = (s) => root.querySelector(s);
+    const page = $('.uc-ch') || root;
+    const listEl = $('[data-case-list]'), board = $('[data-case-board]'), detail = $('[data-case-detail]');
+    if (!listEl || !detail) return;
+    const status = $('[data-case-status]'), empty = $('[data-case-empty]'), emptyT = $('[data-case-empty-t]');
+    const search = $('[data-case-search]'), sortSel = $('[data-case-sort]'), topics = $('[data-case-topics]');
+    const me = () => UCP.user();
+    let cases = [], loaded = false, tag = '';
+    let cur = null, comments = [], myLike = null, replyTo = null;
 
-    const list = page.querySelector('[data-case-list]');
-    const topicsBox = page.querySelector('[data-case-topics]');
-    const search = page.querySelector('[data-case-search]');
-    const status = page.querySelector('[data-case-status]');
-    const empty = page.querySelector('[data-case-empty]');
+    function signIn(msg) { if (window.UC && window.UC.openAuth) window.UC.openAuth('signin'); UCP.toast(msg || 'Sign in first.', 'warn'); }
+    const mediaUrl = (p, n, thumb) => ((window.UC && window.UC.API) || '') + '/api/files/' + encodeURIComponent(p.collectionId || 'posts') + '/' + p.id + '/' + encodeURIComponent(n) + (thumb ? '?thumb=' + thumb : '');
 
-    const params = UCP.params ? UCP.params() : new URLSearchParams();
-    const filt = { topic: params.get('topic') || '', course: params.get('course') || '', q: params.get('q') || '' };
-    search.value = filt.q;
-    const expanded = {};
-
-    const drafts = () => (UCP.store('case_drafts') || []).filter((d) => d && d.slug && d.title);
-    const votes = () => UCP.store('case_votes') || {};
-    const allCases = () => drafts().map((d) => Object.assign({ draft: true, solutions: [] }, d)).concat(SAMPLE_CASES);
-
-    function syncHash() {
-      const p = {};
-      if (filt.topic) p.topic = filt.topic;
-      if (filt.course) p.course = filt.course;
-      if (filt.q) p.q = filt.q;
-      const qs = new URLSearchParams(p).toString();
-      try { history.replaceState(null, '', '#pbl-hub' + (qs ? '?' + qs : '')); } catch (e) { /* ignore */ }
+    // ------------------------------------------------------------------ list
+    function renderList() {
+      if (!listEl.isConnected) return;
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = cases.filter((c) => (!tag || tagsOf(c).includes(tag))
+        && words.every((w) => (String(c.title) + ' ' + String(c.text) + ' ' + nameOf(c, 'author')).toLowerCase().includes(w)));
+      const k = sortSel.value;
+      shown = shown.slice().sort((a, b) => k === 'top' ? (b.likes || 0) - (a.likes || 0) : k === 'active' ? (b.comments_count || 0) - (a.comments_count || 0) : ts(b.created) - ts(a.created));
+      listEl.innerHTML = shown.map((c) => {
+        const media = Array.isArray(c.media) ? c.media : [];
+        return '<article class="uc-sec-case">'
+          + (media.length ? '<img class="uc-sec-case-img" src="' + esc(mediaUrl(c, media[0], '320x320')) + '" alt="" loading="lazy">' : '')
+          + '<div style="min-width:0;flex:1;"><h3 class="uc-sec-case-t"><a href="#pbl-hub?id=' + encodeURIComponent(c.id) + '" data-case-open="' + esc(c.id) + '">' + esc(c.title || String(c.text).slice(0, 80)) + '</a></h3>'
+          + '<p class="uc-sec-case-x">' + esc(String(c.text || '').slice(0, 220)) + (String(c.text || '').length > 220 ? '…' : '') + '</p>'
+          + '<div class="uc-sec-case-m">' + esc(nameOf(c, 'author')) + ' · ' + esc(ago(c.created)) + ' · ' + (Number(c.likes) || 0) + ' upvotes · ' + (Number(c.comments_count) || 0) + ' replies'
+          + tagsOf(c).slice(0, 4).map((t) => ' <span class="uc-sec-chip">#' + esc(t) + '</span>').join('') + '</div></div>'
+          + '<a class="uc-pill-ghost uc-pill-sm" href="#pbl-hub?id=' + encodeURIComponent(c.id) + '" data-case-open="' + esc(c.id) + '">Open case</a></article>';
+      }).join('');
+      empty.hidden = !loaded || shown.length > 0;
+      emptyT.textContent = cases.length ? 'No cases match these filters.' : 'No cases yet. Post the first one.';
+      if (loaded) status.textContent = shown.length + ' of ' + cases.length + (cases.length === 1 ? ' case' : ' cases');
+      const all = Array.from(new Set(cases.flatMap(tagsOf))).slice(0, 12);
+      topics.innerHTML = all.length ? ['<button type="button" class="uc-chip" data-case-tag="" aria-pressed="' + !tag + '">All</button>']
+        .concat(all.map((t) => '<button type="button" class="uc-chip" data-case-tag="' + esc(t) + '" aria-pressed="' + (tag === t) + '">#' + esc(t) + '</button>')).join('') : '';
     }
 
-    function matches(c) {
-      if (filt.topic && c.topic !== filt.topic) return false;
-      if (filt.course && c.course !== filt.course) return false;
-      const q = filt.q.trim().toLowerCase();
-      if (q) {
-        const hs = [c.title, c.desc, c.topic, c.course, c.author && c.author.name]
-          .concat((c.solutions || []).map((s) => s.name + ' ' + s.text)).join(' ').toLowerCase();
-        if (!q.split(/\s+/).every((w) => hs.indexOf(w) >= 0)) return false;
-      }
-      return true;
-    }
-
-    function renderTopics() {
-      const used = Array.from(new Set(allCases().map((c) => c.topic).filter(Boolean)));
-      const chip = (val, label) => '<button type="button" class="uc-chip uc-ch-chip" data-case-topic="' + esc(val) + '" aria-pressed="'
-        + (filt.topic === val ? 'true' : 'false') + '">' + esc(label) + '</button>';
-      topicsBox.innerHTML = chip('', 'All topics') + used.map((t) => chip(t, t)).join('')
-        + (filt.course ? '<button type="button" class="uc-chip uc-ch-chip" data-case-clear-course aria-pressed="true">Course: '
-          + esc(filt.course) + ' <span aria-hidden="true">×</span><span class="uc-sr">(clear)</span></button>' : '');
-    }
-
-    function solutionHtml(c, s, i) {
-      const id = c.slug + '#' + i;
-      const on = !!votes()[id];
-      const n = (s.votes || 0) + (on ? 1 : 0);
-      return '<div class="uc-ch-sol">'
-        + '<button type="button" class="uc-ch-vote' + (on ? ' is-on' : '') + '" data-case-vote="' + esc(id) + '" data-base="' + (s.votes || 0) + '" aria-pressed="' + on + '"'
-        + ' aria-label="Upvote approach by ' + esc(s.name) + ', ' + n + ' votes">'
-        + '<span class="iconify" data-icon="ph:caret-up-' + (on ? 'fill' : 'bold') + '" aria-hidden="true"></span><span class="uc-ch-vote-n">' + n + '</span></button>'
-        + '<div class="uc-ch-sol-body"><div class="uc-ch-sol-meta">'
-        + '<button type="button" class="uc-mc-link" data-case-person="' + esc(s.name) + '" title="Find ' + esc(s.name) + ' in the network">' + esc(s.name) + '</button>'
-        + ' <span class="uc-ch-muted">· ' + esc(s.role) + '</span></div>'
-        + '<p class="uc-ch-sol-text">' + esc(s.text) + '</p></div></div>';
-    }
-
-    function caseHtml(c) {
-      const sols = c.solutions || [];
-      const open = !!expanded[c.slug];
-      const panelId = 'uc-ch-sols-' + c.slug;
-      const badge = c.draft
-        ? (c.shared
-          ? '<span class="uc-mc-badge uc-mc-badge--draft">Your case — listed here only for you</span><span class="uc-mc-badge uc-mc-badge--live">Shared on the feed</span>'
-          : '<span class="uc-mc-badge uc-mc-badge--draft">Draft — visible only to you</span>')
-        : '<span class="uc-mc-badge">Sample case</span>';
-      const sorted = sols.map((s, i) => ({ s: s, i: i }))
-        .sort((a, b) => (b.s.votes || 0) - (a.s.votes || 0));
-      return '<article class="uc-ch-case" id="case-' + esc(c.slug) + '" data-case-id="' + esc(c.slug) + '" aria-labelledby="uc-ch-t-' + esc(c.slug) + '">'
-        + '<div class="uc-ch-case-top">'
-        + '<button type="button" class="uc-tag uc-ch-tagbtn" data-case-topic="' + esc(c.topic) + '" title="Show ' + esc(c.topic) + ' cases">' + esc(c.topic) + '</button>'
-        + (c.course ? '<button type="button" class="uc-tag uc-ch-tagbtn uc-ch-tag-course" data-case-course="' + esc(c.course) + '" title="Show cases from this course">' + esc(c.course) + '</button>' : '')
-        + (c.level ? '<span class="uc-ch-level">' + esc(c.level) + '</span>' : '')
-        + '<span class="uc-ch-badges">' + badge + '</span></div>'
-        + '<h3 class="uc-ch-title" id="uc-ch-t-' + esc(c.slug) + '" tabindex="-1">' + esc(c.title) + '</h3>'
-        + '<div class="uc-ch-author">Posted by '
-        + (c.draft ? '<b>you</b>' : '<button type="button" class="uc-mc-link" data-case-person="' + esc(c.author.name) + '">' + esc(c.author.name) + '</button> <span class="uc-ch-muted">· ' + esc(c.author.role) + '</span>')
-        + '</div>'
-        + '<p class="uc-ch-desc">' + esc(c.desc) + '</p>'
-        + '<div class="uc-ch-bar">'
-        + (sols.length
-          ? '<button type="button" class="uc-pill-ghost uc-pill-sm" data-case-toggle="' + esc(c.slug) + '" aria-expanded="' + open + '" aria-controls="' + panelId + '">'
-            + (open ? 'Hide' : 'Show') + ' ' + sols.length + ' approach' + (sols.length === 1 ? '' : 'es') + '</button>'
-          : '<span class="uc-ch-muted">No approaches yet.</span>')
-        + '<button type="button" class="uc-pill-ghost uc-pill-sm" data-case-invite="' + esc(c.topic) + '"><span class="iconify" data-icon="ph:user-plus-bold" aria-hidden="true"></span>&nbsp;Invite a member</button>'
-        + '<button type="button" class="uc-pill-ghost uc-pill-sm" data-case-copy="' + esc(c.slug) + '"><span class="iconify" data-icon="ph:link-bold" aria-hidden="true"></span>&nbsp;Copy link</button>'
-        + (c.draft ? '<button type="button" class="uc-pill-ghost uc-pill-sm" data-case-discard="' + esc(c.slug) + '">Discard draft</button>' : '')
-        + '</div>'
-        + (sols.length ? '<div class="uc-ch-sols" id="' + panelId + '"' + (open ? '' : ' hidden') + '>'
-          + '<div class="uc-eyebrow uc-ch-sols-h">Approaches from alumni</div>'
-          + sorted.map((x) => solutionHtml(c, x.s, x.i)).join('') + '</div>' : '')
-        + '</article>';
-    }
-
-    function render() {
-      renderTopics();
-      const all = allCases();
-      const shown = all.filter(matches);
-      list.innerHTML = shown.map(caseHtml).join('');
-      empty.hidden = shown.length > 0;
-      const nd = shown.filter((c) => c.draft).length;
-      status.textContent = shown.length + ' of ' + all.length + ' case' + (all.length === 1 ? '' : 's')
-        + (nd ? ' · ' + nd + ' draft' + (nd === 1 ? '' : 's') : '') + ' · samples shown for illustration';
-      if (window.Iconify) window.Iconify.scan(page);
-    }
-
-    function focusCase(slug) {
-      const el = list.querySelector('[data-case-id="' + (window.CSS && CSS.escape ? CSS.escape(slug) : slug) + '"]');
-      if (!el) return false;
-      el.classList.remove('is-highlight');
-      void el.offsetWidth; // restart the highlight animation
-      el.classList.add('is-highlight');
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const h = el.querySelector('.uc-ch-title');
-      if (h) h.focus({ preventScroll: true });
-      return true;
-    }
-
-    function openCase(slug) {
-      if (!allCases().some((c) => c.slug === slug)) {
-        UCP.toast('That case is no longer available.', 'warn');
-        return;
-      }
-      if (!allCases().filter(matches).some((c) => c.slug === slug)) {
-        filt.topic = ''; filt.course = ''; filt.q = ''; search.value = '';
-      }
-      expanded[slug] = true;
-      render();
-      setTimeout(() => focusCase(slug), 60);
-    }
-
-    function toggleVote(btn) {
-      const id = btn.getAttribute('data-case-vote');
-      const v = votes();
-      if (v[id]) delete v[id]; else v[id] = true;
-      UCP.store('case_votes', v);
-      const on = !!v[id];
-      const n = (parseInt(btn.getAttribute('data-base'), 10) || 0) + (on ? 1 : 0);
-      btn.classList.toggle('is-on', on);
-      btn.setAttribute('aria-pressed', String(on));
-      const who = (btn.getAttribute('aria-label') || '').replace(/^Upvote approach by (.*), \d+ votes$/, '$1');
-      btn.setAttribute('aria-label', 'Upvote approach by ' + who + ', ' + n + ' votes');
-      btn.innerHTML = '<span class="iconify" data-icon="ph:caret-up-' + (on ? 'fill' : 'bold') + '" aria-hidden="true"></span><span class="uc-ch-vote-n">' + n + '</span>';
-      if (window.Iconify) window.Iconify.scan(btn);
-    }
-
-    function copyLink(slug) {
-      const url = location.href.split('#')[0] + '#pbl-hub?id=' + encodeURIComponent(slug);
-      const done = () => UCP.toast('Link copied.');
-      const fail = () => UCP.toast('Copy this link: ' + esc(url), 'warn');
+    async function loadList() {
+      if (!me()) { status.innerHTML = 'Cases are visible to signed-in members. <button type="button" class="uc-ej-link" data-case-signin>Sign in</button>'; empty.hidden = true; return; }
+      if (!UCP.online()) { status.innerHTML = 'The network is offline right now. <button type="button" class="uc-ej-link" data-case-retry>Try again</button>'; return; }
+      status.textContent = 'Loading cases…';
+      listEl.innerHTML = '<p class="uc-sec-loading">Loading…</p>';
       try {
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fail);
-        else fail();
-      } catch (e) { fail(); }
+        const r = await UCP.api('GET', '/api/collections/posts/records?perPage=100&sort=-created&expand=author&filter=' + encodeURIComponent('kind="case"'));
+        cases = (r.items || []).filter((p) => p.kind === 'case');
+        loaded = true; renderList();
+      } catch (e) {
+        listEl.innerHTML = '';
+        status.innerHTML = 'Couldn’t load cases right now. <button type="button" class="uc-ej-link" data-case-retry>Try again</button>';
+      }
     }
 
-    function postCase() {
-      const u = UCP.user();
-      const canShare = !!(u && UCP.online());
-      const opts = TOPICS.map((t) => '<option' + (t === filt.topic ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
+    // ---------------------------------------------------------------- create
+    function newCase() {
+      const u = me(); if (!u) return signIn('Sign in to post a case.');
+      if (!UCP.online()) return UCP.toast('The network is offline right now.', 'warn');
+      const d0 = UCP.store(DRAFT_KEY) || {};
+      const body = '<form class="uc-sec-form" data-case-form novalidate>'
+        + '<label class="uc-sec-field"><span>Title *</span><input name="title" maxlength="140" required value="' + esc(d0.title || '') + '" placeholder="e.g. How should a regional bank price green mortgages?"></label>'
+        + '<label class="uc-sec-field"><span>The case *</span><textarea name="text" rows="7" maxlength="5000" required placeholder="Context, the question, what you tried. Add #tags such as #finance.">' + esc(d0.text || '') + '</textarea></label>'
+        + '<p class="uc-sec-fine" data-draft-note>' + (d0.title || d0.text ? 'Draft restored from this device (not posted yet).' : 'Your draft is kept on this device only until you post.') + '</p>'
+        + '<p class="uc-sec-fine">Posted cases are visible to signed-in members. Do not include confidential client data.</p>'
+        + '<p class="uc-sec-err" data-err role="alert" hidden></p></form>';
+      const close = UCP.dialog({
+        title: 'Post a case', body,
+        actions: [{ label: 'Discard draft', onClick: (c) => { UCP.store(DRAFT_KEY, null); c(); UCP.toast('Draft discarded.'); } },
+          { label: 'Keep draft', onClick: (c) => c() },
+          { label: 'Post case', primary: true, onClick: (c, d) => submitCase(c, d) }]
+      });
+      const d = close.el; if (!d) return;
+      const f = d.querySelector('[data-case-form]');
+      f.addEventListener('input', () => { UCP.store(DRAFT_KEY, { title: f.elements.title.value, text: f.elements.text.value }); d.querySelector('[data-draft-note]').textContent = 'Draft saved on this device (not posted yet).'; });
+      f.elements.title.focus();
+    }
+    async function submitCase(close, d) {
+      const f = d.querySelector('[data-case-form]'), err = d.querySelector('[data-err]');
+      const title = f.elements.title.value.trim(), text = f.elements.text.value.trim();
+      const fail = (m, el) => { err.hidden = false; err.textContent = m; el.setAttribute('aria-invalid', 'true'); el.focus(); };
+      if (title.length < 5) return fail('Give the case a title (at least 5 characters).', f.elements.title);
+      if (text.length < 20) return fail('Describe the case in at least 20 characters.', f.elements.text);
+      const btn = d.querySelector('button.uc-btn-dark'); btn.disabled = true;
+      try {
+        const r = await UCP.api('POST', '/api/collections/posts/records', { author: me().id, kind: 'case', title, text });
+        r.expand = r.expand || { author: me() };
+        UCP.store(DRAFT_KEY, null);
+        cases.unshift(r); loaded = true; close(); renderList();
+        UCP.toast('Case posted.');
+        UCP.go('pbl-hub', { id: r.id });
+      } catch (e) { btn.disabled = false; err.hidden = false; err.textContent = e && e.message ? 'Could not post: ' + e.message : 'Could not post right now.'; }
+    }
+
+    // ---------------------------------------------------------------- detail
+    function showList() { detail.hidden = true; detail.innerHTML = ''; board.hidden = false; cur = null; }
+    async function openCase(id) {
+      board.hidden = true; detail.hidden = false;
+      if (!me()) { detail.innerHTML = '<p>Cases are visible to signed-in members. <button type="button" class="uc-ej-link" data-case-signin>Sign in</button></p><a href="#pbl-hub">← All cases</a>'; return; }
+      detail.innerHTML = '<p class="uc-sec-loading" role="status">Loading the case…</p>';
+      try {
+        const [p, cm, lk] = await Promise.all([
+          UCP.api('GET', '/api/collections/posts/records/' + encodeURIComponent(id) + '?expand=author'),
+          UCP.api('GET', '/api/collections/comments/records?perPage=200&sort=created&expand=author&filter=' + encodeURIComponent('post="' + id + '"')),
+          UCP.api('GET', '/api/collections/post_likes/records?perPage=1&filter=' + encodeURIComponent('post="' + id + '" && user="' + me().id + '"'))
+        ]);
+        if (!detail.isConnected) return;
+        cur = p; comments = cm.items || []; myLike = lk.items && lk.items[0] ? lk.items[0].id : null; replyTo = null;
+        renderDetail();
+        const h = detail.querySelector('h2'); if (h) h.focus();
+      } catch (e) {
+        detail.innerHTML = '<p>' + (e && e.status === 404 ? 'This case was not found or is no longer visible.' : 'Couldn’t load this case right now.') + '</p><a class="uc-pill-ghost uc-pill-sm" href="#pbl-hub">← All cases</a>';
+      }
+    }
+    function commentHtml(c, isReply) {
+      const u = me(); const canDel = u && (c.author === u.id || (cur && cur.author === u.id));
+      return '<li class="uc-sec-cm' + (isReply ? ' is-reply' : '') + '" data-cm="' + esc(c.id) + '">'
+        + '<div class="uc-sec-cm-h"><a href="#profile?id=' + encodeURIComponent(c.author) + '">' + esc(nameOf(c, 'author')) + '</a> <span class="uc-sec-fine">' + esc(ago(c.created)) + '</span></div>'
+        + '<p class="uc-ev-pre">' + esc(c.text) + '</p><div class="uc-sec-cm-a">'
+        + (isReply ? '' : '<button type="button" class="uc-pf-linkbtn" data-cm-reply="' + esc(c.id) + '">Reply</button>')
+        + (canDel ? '<button type="button" class="uc-pf-linkbtn" data-cm-del="' + esc(c.id) + '">Delete</button>' : '')
+        + '</div></li>';
+    }
+    function renderDetail() {
+      const p = cur; const u = me();
+      const media = Array.isArray(p.media) ? p.media : [];
+      const tops = comments.filter((c) => !c.parent);
+      const thread = tops.map((c) => commentHtml(c) + comments.filter((r) => r.parent === c.id).map((r) => commentHtml(r, true)).join('')).join('');
+      const rt = replyTo && comments.find((c) => c.id === replyTo);
+      detail.innerHTML = '<a class="uc-pf-inline" href="#pbl-hub">← All cases</a>'
+        + '<div class="uc-eyebrow" style="margin:14px 0 6px;">Case</div>'
+        + '<h2 class="uc-serif uc-sec-case-h" tabindex="-1">' + esc(p.title || 'Untitled case') + '</h2>'
+        + '<p class="uc-sec-case-m">Posted by <a href="#profile?id=' + encodeURIComponent(p.author) + '">' + esc(nameOf(p, 'author')) + '</a> · ' + esc(ago(p.created))
+        + tagsOf(p).map((t) => ' <span class="uc-sec-chip">#' + esc(t) + '</span>').join('') + '</p>'
+        + '<p class="uc-ev-pre uc-sec-case-body">' + esc(p.text) + '</p>'
+        + (media.length ? '<div class="uc-sec-case-media">' + media.map((n) => '<a href="' + esc(mediaUrl(p, n)) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(mediaUrl(p, n, '640x0')) + '" alt="Case image"></a>').join('') + '</div>' : '')
+        + '<div class="uc-net-actions">'
+        + '<button type="button" class="' + (myLike ? 'uc-pill-ink' : 'uc-pill-ghost') + '" data-case-like aria-pressed="' + !!myLike + '">' + (myLike ? 'Upvoted' : 'Upvote') + ' · ' + (Number(p.likes) || 0) + '</button>'
+        + '<a class="uc-pill-ghost" href="#feed?post=' + encodeURIComponent(p.id) + '">Share to feed</a>'
+        + '<button type="button" class="uc-pill-ghost" data-case-copy>Copy link</button>'
+        + (u && p.author === u.id ? '<button type="button" class="uc-pill-ghost uc-sec-danger" data-case-del>Delete case</button>' : '')
+        + '</div>'
+        + '<h3 class="uc-h2" style="margin:24px 0 10px;">Thread <span class="uc-sec-fine">' + comments.length + (comments.length === 1 ? ' reply' : ' replies') + '</span></h3>'
+        + (thread ? '<ol class="uc-sec-thread">' + thread + '</ol>' : '<p class="uc-sec-fine">No replies yet. Share how you would approach it.</p>')
+        + '<form class="uc-sec-form" data-cm-form novalidate>'
+        + (rt ? '<p class="uc-sec-fine">Replying to ' + esc(nameOf(rt, 'author')) + ' <button type="button" class="uc-pf-linkbtn" data-cm-cancel>Cancel reply</button></p>' : '')
+        + '<label class="uc-sec-field"><span>' + (rt ? 'Your reply' : 'Your approach') + '</span><textarea name="text" rows="3" maxlength="1000" required></textarea></label>'
+        + '<div class="uc-sec-formrow"><button type="submit" class="uc-pill-ink">Post reply</button><span class="uc-sec-fine" data-cm-count>0 / 1000</span></div>'
+        + '<p class="uc-sec-err" data-err role="alert" hidden></p></form>';
+      const f = detail.querySelector('[data-cm-form]');
+      f.elements.text.addEventListener('input', () => { detail.querySelector('[data-cm-count]').textContent = f.elements.text.value.length + ' / 1000'; });
+      f.addEventListener('submit', (e) => { e.preventDefault(); postComment(f); });
+    }
+    async function postComment(f) {
+      const text = f.elements.text.value.trim(); const err = f.querySelector('[data-err]');
+      if (!text) { err.hidden = false; err.textContent = 'Write something first.'; f.elements.text.focus(); return; }
+      const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+      try {
+        const body = { post: cur.id, author: me().id, text: text.slice(0, 1000) };
+        if (replyTo) body.parent = replyTo;
+        const r = await UCP.api('POST', '/api/collections/comments/records', body);
+        r.expand = r.expand || { author: me() };
+        comments.push(r); cur.comments_count = (Number(cur.comments_count) || 0) + 1; replyTo = null;
+        const c = cases.find((x) => x.id === cur.id); if (c) c.comments_count = cur.comments_count;
+        renderDetail(); UCP.toast('Reply posted.');
+      } catch (e) { btn.disabled = false; err.hidden = false; err.textContent = e && e.message ? 'Could not post: ' + e.message : 'Could not post right now.'; }
+    }
+    async function delComment(id) {
+      try {
+        await UCP.api('DELETE', '/api/collections/comments/records/' + encodeURIComponent(id));
+        const gone = new Set([id].concat(comments.filter((c) => c.parent === id).map((c) => c.id)));
+        comments = comments.filter((c) => !gone.has(c.id)); cur.comments_count = comments.length; renderDetail(); UCP.toast('Reply deleted.');
+      } catch (e) { UCP.toast('Could not delete it right now.', 'warn'); }
+    }
+    let likeBusy = false;
+    async function toggleLike(btn) {
+      if (likeBusy) return; likeBusy = true; btn.disabled = true;
+      try {
+        if (myLike) { await UCP.api('DELETE', '/api/collections/post_likes/records/' + encodeURIComponent(myLike)); myLike = null; cur.likes = Math.max(0, (Number(cur.likes) || 1) - 1); }
+        else { const r = await UCP.api('POST', '/api/collections/post_likes/records', { post: cur.id, user: me().id }); myLike = r.id; cur.likes = (Number(cur.likes) || 0) + 1; }
+        const c = cases.find((x) => x.id === cur.id); if (c) c.likes = cur.likes;
+      } catch (e) { UCP.toast('Could not update the upvote right now.', 'warn'); }
+      likeBusy = false; renderDetail();
+      const b = detail.querySelector('[data-case-like]'); if (b) b.focus();
+    }
+    function delCase() {
       UCP.dialog({
-        title: 'Post a case',
-        body: '<form class="uc-mc-form" data-case-form novalidate>'
-          + '<label><span class="uc-mc-label">Case title <span aria-hidden="true">*</span></span><input name="title" maxlength="140" required placeholder="e.g. Should a regional retailer launch its own delivery service?"></label>'
-          + '<label><span class="uc-mc-label">Topic</span><select name="topic">' + opts + '</select></label>'
-          + '<label><span class="uc-mc-label">Course or context (optional)</span><input name="course" maxlength="80" placeholder="e.g. Strategic Management, internship project"></label>'
-          + '<label><span class="uc-mc-label">The problem <span aria-hidden="true">*</span></span><textarea name="desc" rows="5" maxlength="2000" required placeholder="Give the key numbers, what you have tried, and the question you want alumni to help with."></textarea></label>'
-          + (canShare
-            ? '<label class="uc-mc-check"><input type="checkbox" name="share" checked> Also share it on the live feed so members can see it</label>'
-            : '<p class="uc-mc-fine">' + (u ? 'The network is offline — your case is saved as a draft on this device.' : 'Sign in to also share your case on the live feed. For now it is saved as a draft on this device.') + '</p>')
-          + '</form>',
-        actions: [
-          { label: 'Cancel' },
-          { label: 'Save case', primary: true, onClick: async (close, d) => {
-            const f = d.querySelector('[data-case-form]');
-            const title = f.elements.title.value.trim();
-            const desc = f.elements.desc.value.trim();
-            if (!title) { f.elements.title.focus(); UCP.toast('Give your case a title.', 'warn'); return; }
-            if (!desc) { f.elements.desc.focus(); UCP.toast('Describe the problem in a few sentences.', 'warn'); return; }
-            const draft = {
-              slug: 'draft-' + slugify(title) + '-' + Date.now().toString(36),
-              title: title, topic: f.elements.topic.value, course: f.elements.course.value.trim(),
-              desc: desc, created: Date.now(), shared: false
-            };
-            const share = canShare && f.elements.share && f.elements.share.checked;
-            if (share) {
-              const btn = d.querySelectorAll('.uc-dialog-actions button')[1];
-              if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-              try {
-                await UCP.api('POST', '/api/collections/posts/records', {
-                  author: u.id, text: '📌 New case: ' + title + '\n\n' + desc, degree: 'Case', likes: 0
-                });
-                draft.shared = true;
-              } catch (e) { draft.shared = false; }
-            }
-            UCP.store('case_drafts', [draft].concat(drafts()).slice(0, 50));
-            close();
-            if (share && draft.shared) UCP.toast('Case saved and shared on the live feed.');
-            else if (share) UCP.toast('Saved as a draft — sharing on the feed failed, try again later.', 'warn');
-            else UCP.toast('Case saved as a draft on this device.');
-            if (draft.topic !== filt.topic) filt.topic = '';
-            filt.course = ''; filt.q = ''; search.value = '';
-            syncHash();
-            render();
-            setTimeout(() => focusCase(draft.slug), 60);
-          } }
-        ]
+        title: 'Delete this case?', body: '<p style="margin:0;">The case and its whole thread are removed for everyone. This cannot be undone.</p>',
+        actions: [{ label: 'Cancel' }, { label: 'Delete', primary: true, onClick: async (close) => {
+          try { await UCP.api('DELETE', '/api/collections/posts/records/' + encodeURIComponent(cur.id)); cases = cases.filter((x) => x.id !== cur.id); close(); UCP.toast('Case deleted.'); UCP.go('pbl-hub'); }
+          catch (e) { close(); UCP.toast('Could not delete it right now.', 'warn'); }
+        } }]
       });
     }
 
-    // ------------------------------------------------------------- wiring
+    // ---------------------------------------------------------------- wiring
     page.addEventListener('click', (e) => {
-      const t = e.target.closest('button');
-      if (!t || !page.contains(t)) return;
-      if (t.hasAttribute('data-case-new')) { postCase(); return; }
-      if (t.hasAttribute('data-case-vote')) { toggleVote(t); return; }
-      if (t.hasAttribute('data-case-topic')) {
-        const v = t.getAttribute('data-case-topic');
-        const fromChipRow = topicsBox.contains(t);
-        filt.topic = (!fromChipRow || filt.topic !== v) ? v : '';
-        syncHash(); render();
-        if (fromChipRow) {
-          const again = Array.from(topicsBox.querySelectorAll('[data-case-topic]')).find((b) => b.getAttribute('data-case-topic') === v);
-          if (again) again.focus();
-        } else {
-          topicsBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-        return;
-      }
-      if (t.hasAttribute('data-case-course')) { filt.course = t.getAttribute('data-case-course'); syncHash(); render(); return; }
-      if (t.hasAttribute('data-case-clear-course')) { filt.course = ''; syncHash(); render(); return; }
-      if (t.hasAttribute('data-case-person')) { UCP.go('network', { q: t.getAttribute('data-case-person') }); return; }
-      if (t.hasAttribute('data-case-invite')) { UCP.go('network', { q: t.getAttribute('data-case-invite') }); return; }
-      if (t.hasAttribute('data-case-copy')) { copyLink(t.getAttribute('data-case-copy')); return; }
-      if (t.hasAttribute('data-case-toggle')) {
-        const slug = t.getAttribute('data-case-toggle');
-        expanded[slug] = !expanded[slug];
-        const panel = page.querySelector('#uc-ch-sols-' + (window.CSS && CSS.escape ? CSS.escape(slug) : slug));
-        if (panel) panel.hidden = !expanded[slug];
-        t.setAttribute('aria-expanded', String(!!expanded[slug]));
-        t.textContent = t.textContent.replace(/^(Show|Hide)/, expanded[slug] ? 'Hide' : 'Show');
-        return;
-      }
-      if (t.hasAttribute('data-case-discard')) {
-        const slug = t.getAttribute('data-case-discard');
-        UCP.store('case_drafts', drafts().filter((d) => d.slug !== slug));
-        UCP.toast('Draft discarded from this device.');
-        render();
-      }
+      const t = e.target.closest('button, a'); if (!t || !page.contains(t)) return;
+      if (t.hasAttribute('data-case-new')) return newCase();
+      if (t.hasAttribute('data-case-signin')) return signIn();
+      if (t.hasAttribute('data-case-retry')) return loadList();
+      if (t.hasAttribute('data-case-tag')) { tag = t.dataset.caseTag; renderList(); return; }
+      if (!cur) return;
+      if (t.hasAttribute('data-case-like')) toggleLike(t);
+      else if (t.hasAttribute('data-case-del')) delCase();
+      else if (t.hasAttribute('data-case-copy')) {
+        const link = location.origin + location.pathname + '#pbl-hub?id=' + encodeURIComponent(cur.id);
+        (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => UCP.toast('Link copied.'), () => UCP.toast('Copy this link: ' + esc(link)));
+      } else if (t.hasAttribute('data-cm-reply')) { replyTo = t.dataset.cmReply; renderDetail(); const ta = detail.querySelector('[data-cm-form] textarea'); if (ta) ta.focus(); }
+      else if (t.hasAttribute('data-cm-cancel')) { replyTo = null; renderDetail(); }
+      else if (t.hasAttribute('data-cm-del')) delComment(t.dataset.cmDel);
     });
+    search.addEventListener('input', renderList);
+    sortSel.addEventListener('change', renderList);
 
-    let qTimer = null;
-    search.addEventListener('input', () => {
-      clearTimeout(qTimer);
-      qTimer = setTimeout(() => { filt.q = search.value; syncHash(); render(); }, 150);
-    });
-
-    // ------------------------------------------------------------- initial
-    render();
-    const id = params.get('id');
-    if (id) openCase(id);
+    const ps = (UCP.params && UCP.params()) || new URLSearchParams();
+    const id = ps.get('id');
+    if (validId(id)) { openCase(id); loadList(); }
+    else { showList(); loadList(); if (ps.get('new') === '1') newCase(); }
   };
 })();

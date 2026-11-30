@@ -1,5 +1,6 @@
 <!-- CASE HUB — content only; shell + rail supplied by the router.
-     Behaviour lives in js/pages/pbl-hub.js (cases, upvotes, drafts, deep links). -->
+     Cases are `posts` with kind="case" (title + text + optional media); the thread is `comments`,
+     upvotes are `post_likes`. Behaviour lives in js/pages/pbl-hub.js. Deep links: #pbl-hub?id=<postId>, #pbl-hub?new=1 -->
 <div class="uc-page-main uc-ch">
   <div class="uc-app-header">
     <h1 class="uc-app-title">Solve it <em>together.</em></h1>
@@ -15,9 +16,9 @@
         <div class="uc-eyebrow uc-mc-hero-eyebrow">Case Hub</div>
         <h2 id="uc-ch-hero-title" class="uc-mc-hero-title">Problem-based cases that students and alumni <em>solve together.</em></h2>
         <ol class="uc-ch-flow">
-          <li><b>Post a case</b> — a real question from a course, a project or your first job.</li>
-          <li><b>Alumni propose approaches</b> — how it is actually handled in practice.</li>
-          <li><b>Upvote what helps</b> — the most useful thinking rises to the top.</li>
+          <li><b>Post a case</b>: a real question from a course, a project or your first job.</li>
+          <li><b>Alumni reply in the thread</b>: how it is actually handled in practice.</li>
+          <li><b>Upvote what helps</b> and share the case to the feed.</li>
         </ol>
       </div>
       <div class="uc-ch-hero-cta">
@@ -27,7 +28,7 @@
       </div>
     </section>
 
-    <section class="uc-card" aria-labelledby="uc-ch-board-title">
+    <section class="uc-card" aria-labelledby="uc-ch-board-title" data-case-board>
       <div class="uc-mc-head">
         <h2 class="uc-h2" id="uc-ch-board-title">Open cases</h2>
         <span class="uc-mc-status" data-case-status role="status" aria-live="polite"></span>
@@ -37,14 +38,20 @@
           <span class="uc-mc-label">Search cases</span>
           <input type="search" data-case-search placeholder="e.g. valuation, churn, packaging…" autocomplete="off">
         </label>
+        <label class="uc-mc-field">
+          <span class="uc-mc-label">Sort</span>
+          <select data-case-sort><option value="new">Newest</option><option value="top">Most upvoted</option><option value="active">Most discussed</option></select>
+        </label>
       </div>
-      <div class="uc-ch-topics" data-case-topics role="group" aria-label="Filter by topic"></div>
+      <div class="uc-ch-topics" data-case-topics role="group" aria-label="Filter by tag"></div>
       <div class="uc-ch-list" data-case-list></div>
       <div class="uc-empty-orbit" style="--uc-node-h:145" data-case-empty hidden>
         <div class="uc-empty-nodes" aria-hidden="true"><i></i><u></u><i></i></div>
-        <p>No cases match these filters yet.</p>
+        <p data-case-empty-t>No cases match these filters yet.</p>
         <button type="button" class="uc-pill-ink uc-pill-sm" data-case-new>Post the first one</button>
       </div>
     </section>
+
+    <section class="uc-card" data-case-detail hidden aria-live="polite"></section>
   </div>
 </div>

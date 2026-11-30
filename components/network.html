@@ -1,7 +1,7 @@
 <!-- NETWORK — content only; shell + rail supplied by the router.
      Behaviour lives in js/pages/network.js. Real members are loaded from the
      backend when signed in; the cards inside [data-net-samples] are SAMPLE
-     profiles (fictional, clearly labelled) used as a fallback / illustration. -->
+     profiles (fictional, labelled), shown only when offline, signed out or empty. -->
 <div class="uc-page-main uc-net-page">
   <div class="uc-app-header">
     <h1 class="uc-app-title">Find <em>your people.</em></h1>
@@ -14,43 +14,29 @@
   <div class="uc-band" style="margin-bottom:24px;"><canvas data-net-band aria-hidden="true"></canvas></div>
 
   <div class="uc-stagger" style="display:flex;flex-direction:column;gap:24px;">
-    <section class="uc-card" aria-labelledby="uc-net-search-title">
-      <div id="uc-net-search-title" class="uc-eyebrow" style="margin-bottom:14px;">Conversational search</div>
+    <section class="uc-card" aria-labelledby="uc-net-search-title" data-net-filterbox>
+      <h2 id="uc-net-search-title" class="uc-eyebrow" style="margin:0 0 14px;">Find classmates</h2>
       <form data-net-form class="uc-net-askbar" role="search">
-        <label for="uc-net-q" class="uc-net-sr">Describe who you are looking for</label>
-        <input id="uc-net-q" data-net-q type="text" autocomplete="off"
-               placeholder="e.g. 'finance alumni in Berlin who mentor'…">
+        <label for="uc-net-q" class="uc-net-sr">Search members by name, headline, programme or city</label>
+        <input id="uc-net-q" data-net-q type="search" autocomplete="off" placeholder="Name, company, subject, city…">
         <button type="submit" class="uc-pill-ink" style="padding:11px 26px;">Search</button>
       </form>
-      <div class="uc-net-try">
-        <span class="uc-net-try-l">Try:</span>
-        <button type="button" class="uc-chip" data-net-chip>Finance alumni in Berlin who mentor</button>
-        <button type="button" class="uc-chip" data-net-chip>Consultants in Amsterdam</button>
-        <button type="button" class="uc-chip" data-net-chip>Data people in Berlin</button>
-        <button type="button" class="uc-chip" data-net-chip>Mentors in London</button>
+      <div class="uc-sec-quick">
+        <button type="button" class="uc-chip uc-sec-toggle" data-net-mine aria-pressed="false">
+          <span class="iconify" data-icon="ph:users-three-bold" aria-hidden="true"></span> Same tutorial group as me
+        </button>
+        <span data-net-mine-hint class="uc-sec-fine" hidden>Add your tutorial group in <a href="#profile?section=cohort">your profile</a> to use this.</span>
       </div>
-      <div data-filters class="uc-filters uc-net-filters">
-        <label class="uc-net-sr" for="uc-net-sector">Sector</label>
-        <select id="uc-net-sector" data-net-f="sector">
-          <option value="">All sectors</option>
-          <option value="finance">Finance</option>
-          <option value="consulting">Consulting</option>
-          <option value="technology">Technology &amp; data</option>
-          <option value="marketing">Marketing &amp; sales</option>
-          <option value="research">Research &amp; academia</option>
-          <option value="public">Public sector &amp; policy</option>
-        </select>
-        <label class="uc-net-sr" for="uc-net-city">City</label>
-        <select id="uc-net-city" data-net-f="city"><option value="">All cities</option></select>
-        <label class="uc-net-sr" for="uc-net-programme">Programme</label>
-        <select id="uc-net-programme" data-net-f="programme"><option value="">All programmes</option></select>
-        <label class="uc-net-sr" for="uc-net-mentor">Mentoring</label>
-        <select id="uc-net-mentor" data-net-f="mentor">
-          <option value="">Anyone</option>
-          <option value="1">Open to mentoring</option>
-        </select>
+      <div class="uc-sec-filters">
+        <label class="uc-sec-field"><span>Programme</span><select data-net-f="programme"><option value="">All programmes</option></select></label>
+        <label class="uc-sec-field"><span>Graduation year</span><select data-net-f="year"><option value="">All years</option></select></label>
+        <label class="uc-sec-field"><span>Tutorial group</span><select data-net-f="group"><option value="">All tutorial groups</option></select></label>
+        <label class="uc-sec-field"><span>City</span><select data-net-f="city"><option value="">All cities</option></select></label>
+        <label class="uc-sec-field"><span>Role</span><select data-net-f="role">
+          <option value="">Everyone</option><option value="alumnus">Alumni</option><option value="student">Students</option><option value="staff">Staff</option></select></label>
+        <label class="uc-sec-field"><span>Offers help</span><select data-net-f="help">
+          <option value="">Anyone</option><option value="mentor">Mentors</option><option value="tutor">Tutors</option></select></label>
       </div>
-      <p data-net-understood class="uc-net-understood" hidden></p>
     </section>
 
     <section class="uc-card" aria-labelledby="uc-net-cities-title">
@@ -64,30 +50,34 @@
     <section aria-labelledby="uc-net-dir-title">
       <div class="uc-net-resultbar">
         <h2 id="uc-net-dir-title" class="uc-h2">Directory</h2>
+        <div role="tablist" aria-label="Directory view" class="uc-sec-tabs" data-net-tabs>
+          <button type="button" role="tab" data-net-tab="all" aria-selected="true">Members <span data-n></span></button>
+          <button type="button" role="tab" data-net-tab="following" aria-selected="false" tabindex="-1">Following <span data-n></span></button>
+          <button type="button" role="tab" data-net-tab="followers" aria-selected="false" tabindex="-1">Followers <span data-n></span></button>
+        </div>
         <p data-net-count class="uc-net-count" aria-live="polite"></p>
         <button type="button" data-net-clear class="uc-pill-ghost uc-pill-sm" hidden>Clear filters</button>
       </div>
       <p data-net-notice class="uc-net-notice" hidden></p>
 
+      <div data-net-sample-head class="uc-net-samplehead" hidden>
+        <h3 class="uc-h2" style="font-size:16px;">Sample profiles</h3>
+        <p>Illustrative, fictional people — not members. Shown only while the directory is offline or empty.</p>
+      </div>
       <div data-cards-grid class="uc-cards-3" data-net-grid></div>
 
       <div data-net-empty class="uc-card uc-net-empty uc-empty-orbit" style="--uc-node-h:275;" hidden>
         <div class="uc-empty-nodes" aria-hidden="true"><i></i><u></u><i></i></div>
-        <p class="uc-net-empty-t">No one matches those filters yet.</p>
+        <p class="uc-net-empty-t" data-net-empty-t>No one matches those filters yet.</p>
         <p style="margin:0 0 14px;font-size:13px;color:var(--uc-muted);">Try a broader description or another city, or invite someone from your programme to join.</p>
         <button type="button" data-net-clear class="uc-pill-ink uc-pill-sm">Clear filters</button>
       </div>
 
-      <div data-net-sample-head class="uc-net-samplehead" hidden>
-        <h3 class="uc-h2" style="font-size:16px;">Sample profiles</h3>
-        <p>Illustrative, fictional people — not members. They show how the directory works until more of your circle joins.</p>
-      </div>
-      <div data-net-sample-grid class="uc-cards-3"></div>
 
       <!-- Sample data source (fictional). network.js reads these and re-renders them
            with the live card template; without JS they still read as labelled samples. -->
       <div data-net-samples class="uc-cards-3" style="margin-top:20px;">
-        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-lb" data-name="Lina Berger"
+        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-lb" data-programme="M.Sc. Econometrics" data-year="2024" data-group="T-04" data-role="alumnus" data-name="Lina Berger"
                  data-degree="M.Sc. Econometrics '24" data-location="Amsterdam" data-mentor="1"
                  data-offer="Quant interview prep, risk-modelling questions"
                  data-headline="Risk strategy lead at a digital-asset exchange" data-hue="275">
@@ -95,21 +85,21 @@
           <div style="font-size:15px;font-weight:600;">Lina Berger</div>
           <p style="margin:4px 0 0;font-size:13px;color:var(--uc-ink-2);">Risk strategy lead at a digital-asset exchange · Amsterdam</p>
         </article>
-        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-mb" data-name="Marta Bakker"
+        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-mb" data-programme="B.Sc. International Business" data-year="2022" data-group="T-11" data-role="alumnus" data-name="Marta Bakker"
                  data-degree="B.Sc. International Business '22" data-location="Amsterdam" data-mentor="0"
                  data-headline="Strategy consultant at a global consultancy" data-hue="185">
           <span class="uc-net-badge">Sample</span>
           <div style="font-size:15px;font-weight:600;">Marta Bakker</div>
           <p style="margin:4px 0 0;font-size:13px;color:var(--uc-ink-2);">Strategy consultant at a global consultancy · Amsterdam</p>
         </article>
-        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-tn" data-name="Thomas Nguyen"
+        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-tn" data-programme="M.Sc. Financial Economics" data-year="2023" data-group="T-04" data-role="alumnus" data-name="Thomas Nguyen"
                  data-degree="M.Sc. Financial Economics '23" data-location="Amsterdam" data-mentor="0"
                  data-headline="Quant researcher at a trading firm" data-hue="235">
           <span class="uc-net-badge">Sample</span>
           <div style="font-size:15px;font-weight:600;">Thomas Nguyen</div>
           <p style="margin:4px 0 0;font-size:13px;color:var(--uc-ink-2);">Quant researcher at a trading firm · Amsterdam</p>
         </article>
-        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-sr" data-name="Sofia Romano"
+        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-sr" data-programme="M.Sc. Finance" data-year="2019" data-group="T-07" data-role="alumnus" data-name="Sofia Romano"
                  data-degree="M.Sc. Finance '19" data-location="Berlin" data-mentor="1"
                  data-offer="CV review, private-equity case prep"
                  data-headline="Private equity associate, growth investments" data-hue="25">
@@ -117,14 +107,14 @@
           <div style="font-size:15px;font-weight:600;">Sofia Romano</div>
           <p style="margin:4px 0 0;font-size:13px;color:var(--uc-ink-2);">Private equity associate, growth investments · Berlin</p>
         </article>
-        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-jw" data-name="Jonas Weber"
+        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-jw" data-programme="B.Sc. Data Science" data-year="2027" data-group="T-02" data-role="student" data-tutor="1" data-name="Jonas Weber"
                  data-degree="B.Sc. Data Science '21" data-location="Berlin" data-mentor="0"
                  data-headline="Product data scientist at a fintech startup" data-hue="145">
           <span class="uc-net-badge">Sample</span>
           <div style="font-size:15px;font-weight:600;">Jonas Weber</div>
           <p style="margin:4px 0 0;font-size:13px;color:var(--uc-ink-2);">Product data scientist at a fintech startup · Berlin</p>
         </article>
-        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-ao" data-name="Amara Okafor"
+        <article class="uc-card uc-net-card" data-sample="1" data-id="sample-ao" data-programme="M.Sc. Marketing" data-year="2020" data-group="T-09" data-role="alumnus" data-name="Amara Okafor"
                  data-degree="M.Sc. Marketing '20" data-location="London" data-mentor="1"
                  data-offer="Career-switch advice, brand portfolio reviews"
                  data-headline="Brand strategy manager, consumer goods" data-hue="305">

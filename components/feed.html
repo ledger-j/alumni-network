@@ -1,8 +1,8 @@
-<!-- DASHBOARD (authenticated home) — content only; the side-rail shell is
-     supplied by the router (railHtml). Quiet swarm ribbon + 2fr/1fr hub grid.
-     Live posts, composer, likes, delete and the "New in your circle" swap-in
-     are wired by js/pages/feed.js. Do NOT use the class `feed-posts-list`
-     here: unicircle.js observes it and would inject legacy cards. -->
+<!-- FEED (authenticated home) — content only; the side-rail shell is supplied by the router.
+     Live posts, composer (text + up to 4 photos), likes (post_likes), comments, saves, follows,
+     reports, hashtags, deep links (#feed?post=<id>, #feed?tag=x) and the lightbox are wired by
+     js/pages/feed.js (lane C1, contract docs/social/CONTRACT.md). Do NOT use the class
+     `feed-posts-list` here: unicircle.js observes it and would inject legacy cards. -->
 
 <!-- Quiet swarm ribbon header -->
 <div class="uc-ribbon" data-uc-ribbon>
@@ -32,7 +32,12 @@
           <div style="flex:1;min-width:0;">
             <label for="uc-feed-text" class="uc-feed-sr">Share something with your circle</label>
             <textarea id="uc-feed-text" name="text" rows="3" maxlength="2000" placeholder="Share an update, a question or an opportunity… use #tags to help people find it."></textarea>
+            <div class="uc-sc-previews" data-uc-feed-previews hidden></div>
+            <input type="file" id="uc-feed-files" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-uc-feed-files>
             <div class="uc-feed-compose-bar">
+              <button type="button" class="uc-sc-tool" data-uc-feed-addphoto aria-controls="uc-feed-files">
+                <span class="iconify" data-icon="ph:image" aria-hidden="true"></span><span>Photos</span>
+              </button>
               <span class="uc-feed-hint" data-uc-feed-hint aria-live="polite">Visible to all members of your circle.</span>
               <button type="submit" class="uc-btn-dark" data-uc-feed-submit>Post</button>
             </div>
@@ -42,12 +47,18 @@
     </section>
 
     <section class="uc-feed-stream" aria-labelledby="uc-feed-stream-h">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin:4px 4px 14px;">
+      <div class="uc-sc-announce" data-uc-feed-announce></div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;margin:4px 4px 14px;gap:12px;flex-wrap:wrap;">
         <h2 id="uc-feed-stream-h" class="uc-h2">From your circle</h2>
-        <button type="button" class="uc-feed-linkbtn" data-uc-feed-refresh>Refresh</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <a href="#explore" class="uc-feed-linkbtn">Explore</a>
+          <button type="button" class="uc-feed-linkbtn" data-uc-feed-refresh>Refresh</button>
+        </div>
       </div>
+      <div class="uc-sc-filter" data-uc-feed-filter hidden></div>
       <div class="uc-feed-list" data-uc-feed-list aria-live="polite" aria-busy="true">
-        <div class="uc-card uc-feed-state"><p>Loading posts…</p></div>
+        <div class="uc-card uc-feed-state uc-sc-skel" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p class="uc-feed-sr">Loading posts…</p>
       </div>
       <div class="uc-feed-more-wrap" data-uc-feed-more-wrap hidden>
         <button type="button" class="uc-btn-ghost" data-uc-feed-more>Load more posts</button>
@@ -91,7 +102,7 @@
     <section class="uc-card" style="padding:26px 26px;" aria-labelledby="uc-feed-people-h">
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:18px;">
         <h2 id="uc-feed-people-h" class="uc-h2">New in your circle <span class="uc-feed-sample" data-uc-feed-people-sample>Sample</span></h2>
-        <a href="#network" class="uc-feed-more-link">Directory <span class="uc-nudge" aria-hidden="true">→</span></a>
+        <a href="#explore" class="uc-feed-more-link">Explore <span class="uc-nudge" aria-hidden="true">→</span></a>
       </div>
       <div class="uc-feed-people" data-uc-feed-people>
         <div class="uc-feed-person">
@@ -108,14 +119,15 @@
             <div class="uc-feed-side-sub">Finance '19 · <a href="#map?city=Berlin&amp;layer=alumni" class="uc-feed-city" aria-label="Berlin on the alumni map">Berlin</a></div>
           </div>
         </div>
-        <div class="uc-feed-person">
-          <div class="uc-avatar-initials uc-feed-avatar-sm" style="background:oklch(0.9 0.06 145);" aria-hidden="true">JW</div>
-          <div style="flex:1;min-width:0;">
-            <a href="#network?q=Jonas+Weber" class="uc-feed-side-title">Jonas Weber</a>
-            <div class="uc-feed-side-sub">Data Science '21 · <a href="#map?city=Berlin&amp;layer=alumni" class="uc-feed-city" aria-label="Berlin on the alumni map">Berlin</a></div>
-          </div>
-        </div>
       </div>
+    </section>
+
+    <section class="uc-card" style="padding:26px 26px;" aria-labelledby="uc-feed-tags-h">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:14px;">
+        <h2 id="uc-feed-tags-h" class="uc-h2">Trending tags</h2>
+        <a href="#explore?tab=tags" class="uc-feed-more-link">All <span class="uc-nudge" aria-hidden="true">→</span></a>
+      </div>
+      <div class="uc-sc-chips" data-uc-feed-tags><span class="uc-feed-side-sub">No tags yet.</span></div>
     </section>
 
     <section class="uc-panel-dark" style="padding:28px 28px 30px;" aria-labelledby="uc-feed-mentor-h">
@@ -127,32 +139,11 @@
       </div>
     </section>
 
-    <section class="uc-card" style="padding:26px 26px;" aria-labelledby="uc-feed-jobs-h">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:18px;">
-        <h2 id="uc-feed-jobs-h" class="uc-h2">Jobs for you <span class="uc-feed-sample">Sample</span></h2>
-        <a href="#jobs" class="uc-feed-more-link">Board <span class="uc-nudge" aria-hidden="true">→</span></a>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:10px;">
-        <div class="uc-joblink">
-          <a href="#jobs?id=risk-strategy-analyst-intern" class="uc-feed-side-title">Risk Strategy Analyst Intern</a>
-          <div class="uc-feed-side-sub">Posted by an alum · <a href="#map?city=Munich" class="uc-feed-city" aria-label="Munich on the map">Munich</a> · Internship</div>
-        </div>
-        <div class="uc-joblink">
-          <a href="#jobs?id=corporate-m-a-senior-associate" class="uc-feed-side-title">Corporate M&amp;A Senior Associate</a>
-          <div class="uc-feed-side-sub">Posted by an alum · <a href="#map?city=Amsterdam" class="uc-feed-city" aria-label="Amsterdam on the map">Amsterdam</a> · Permanent</div>
-        </div>
-        <div class="uc-joblink">
-          <a href="#jobs?id=technology-investment-director" class="uc-feed-side-title">Technology Investment Director</a>
-          <div class="uc-feed-side-sub">Posted by an alum · <a href="#map?city=London" class="uc-feed-city" aria-label="London on the map">London</a> · Permanent</div>
-        </div>
-      </div>
-    </section>
-
     <section class="uc-card uc-feed-explore" style="padding:26px 26px;" aria-labelledby="uc-feed-explore-h">
       <h2 id="uc-feed-explore-h" class="uc-h2" style="margin-bottom:16px;">Explore</h2>
       <ul class="uc-feed-explore-list">
+        <li><a href="#jobs"><span class="iconify" data-icon="ph:briefcase" aria-hidden="true"></span><span><b>Jobs board</b><small>Roles and internships posted by alumni</small></span></a></li>
         <li><a href="#map?layer=alumni"><span class="iconify" data-icon="ph:globe-hemisphere-west" aria-hidden="true"></span><span><b>Alumni map</b><small>See where your circle lives and works</small></span></a></li>
-        <li><a href="#map?layer=students"><span class="iconify" data-icon="ph:student" aria-hidden="true"></span><span><b>Student map</b><small>Find current students near you</small></span></a></li>
         <li><a href="#pbl-hub"><span class="iconify" data-icon="ph:puzzle-piece" aria-hidden="true"></span><span><b>Case Hub</b><small>Work on real problems with students and alumni</small></span></a></li>
         <li><a href="#mentoring"><span class="iconify" data-icon="ph:handshake" aria-hidden="true"></span><span><b>Mentoring</b><small>Give or get an hour of advice</small></span></a></li>
       </ul>

@@ -2,6 +2,13 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-30 (full build) - Claude - claude/unicircle-full-build (UNICI-64)
+- Changed: the signed-in platform is a real social network. Backend: schema +8 collections (post_likes, comments, follows, saves, notifications, reports, jobs, agent_audit), cohort fields on users, posts members-only with server-owned counters; hooks `uc_social.pb.js` (counters, notifications, hashtags, blocks, 3 reports hide, classmates route) and `uc_agent.pb.js` (admin agent API, one key `UC_AGENT_KEY`, audit). Frontend: Feed, new Explore + Notifications (rail badge), Network, Profile, Events, Jobs, Case Hub on real data. Tools: `tools/uc-agent-mcp.mjs`, `tools/load-sim.mjs`, `deploy/backup/`. Docs: `docs/social/CONTRACT.md`, `docs/agent-api.md` + OpenAPI, `docs/capacity-plan.md`.
+- Verified (local PocketBase 0.39.4, all hooks): every backend gate PASS (social 117, agent 58, attack 181, plus the 14 existing) except verify_ai (laptop has GEMINI_API_KEY); browser click test with two members: like, comment, follow, 3 notifications + badge, notification deep link, mark all read, job post, protected image visible to members and 404 without token. ci-static 0, privacy 0, crawler 0 broken. Load 500/1,000 in flight: 0 errors, writes are the limit. Restore test PASS.
+- Attack wave: a fresh-context attacker found 6 breaks (hidden-post comments/likes/saves, public post images, classmates RSVP oracle); all fixed, attack gate now 181/181.
+- Unverified: ci-app-gate (no Playwright locally; CI runs it), realtime push (badge polls 60 s), anything on production, `backup.sh` contents on LMS.
+- Needs Jean: production schema + hooks run on LMS, `UC_AGENT_KEY` / `UC_AGENT_AUTHOR` in `/opt/unicircle/.env`, log level warn + `UC_RATE_LIMITS=1`, snapshot line in `backup.sh`, review backend/.github/sw.js, KAS deploy after merge (drift check first). crm.unicircle.eu dashboard panel = separate PR in the waitlist-crm repo.
+
 ## 2026-11-30 (answers verified) - Claude - claude/home-glimpse-merge (PR #22)
 - Verified on production: one synthetic sign-up through the live form on `unicircle.eu/waitlist.html#join` (student, "Other" text, two pick-several answers, note). `api.unicircle.eu` answered 200 and returned the saved row with situation, goal, obstacle ("no_reply, other: ..."), tried, commitment, sector and note exactly as sent. PocketBase only returns fields that exist in the collection, so all 7 answer fields are in the live schema and stored.
 - Needs Jean: delete the test row `50vgfhd8zv6b9j2` (email `verify-answers-...@example.invalid`, source `verify-answers-claude`); anonymous users cannot delete. Its confirmation email cannot be delivered (.invalid).

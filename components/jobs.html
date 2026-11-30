@@ -1,141 +1,60 @@
 <!-- JOBS & SUPPORT — content only; shell + rail supplied by the router.
-     Job listings are curated SAMPLES with fictional employers (the backend has no
-     jobs collection). Each job: data-uc-job, data-id = slug of its title,
-     data-company, data-city ("" when fully remote), data-type, data-mode
-     (remote|hybrid|onsite), data-poster = PocketBase user id of a real poster
-     ("" for samples → "Ask the poster" explains it is a sample).
-     Behaviour lives in js/pages/jobs.js. Payments are NOT live: the supporter
-     card only records interest on this device. -->
+     Listings come from the `jobs` collection (members only); saved jobs from `saves`,
+     reports go to `reports`. Behaviour lives in js/pages/jobs.js.
+     Supporter membership: NO payment in the app; the card is an honest notice. -->
 <div class="uc-page-main uc-jobs-page">
   <div class="uc-app-header">
     <h1 class="uc-app-title">Careers inside <em>the circle.</em></h1>
     <form data-uc-search class="uc-app-search" role="search">
-      <input type="search" placeholder="Search jobs…" aria-label="Search jobs">
-      <button type="submit" aria-label="Search jobs"><span class="iconify" data-icon="ph:magnifying-glass-bold"></span></button>
+      <input type="search" placeholder="Search the circle…" aria-label="Search the circle">
+      <button type="submit" aria-label="Search"><span class="iconify" data-icon="ph:magnifying-glass-bold"></span></button>
     </form>
   </div>
 
   <div class="uc-jobs-stack uc-stagger">
-    <!-- Hiring banner -->
     <div class="uc-panel-dark uc-jobs-banner">
       <div class="uc-jobs-banner-text">
-        <div class="uc-eyebrow" style="color:rgba(250,249,246,0.5);margin-bottom:10px;">Hiring from the circle</div>
-        <p class="uc-jobs-banner-lead">Roles shared by alumni, for alumni — internships, first jobs and senior moves, <em>vouched for by people you know.</em></p>
+        <div class="uc-eyebrow" style="color:rgba(250,249,246,0.6);margin-bottom:10px;">Hiring from the circle</div>
+        <p class="uc-jobs-banner-lead">Jobs, internships, freelance work and thesis places shared by members, <em>for students and alumni.</em></p>
       </div>
-      <button type="button" class="uc-pill-paper" data-job-post>Post a job</button>
+      <button type="button" class="uc-pill-paper" data-job-post>Post an opportunity</button>
     </div>
 
-    <!-- Opportunities -->
-    <div class="uc-card">
+    <section class="uc-card" aria-labelledby="uc-jobs-title">
       <div class="uc-ev-head">
-        <h2 class="uc-h2">Opportunities</h2>
-        <span class="uc-ej-sample" title="Fictional employers — these listings illustrate how jobs will look.">Sample listings</span>
+        <h2 class="uc-h2" id="uc-jobs-title">Opportunities</h2>
       </div>
-
-      <div class="uc-jobs-filters" data-job-filters>
-        <label class="uc-jobs-filter"><span>Location</span><select data-jf="loc" aria-label="Filter by location"><option value="">All locations</option><option value="remote">Remote</option></select></label>
-        <label class="uc-jobs-filter"><span>Type</span><select data-jf="type" aria-label="Filter by job type"><option value="">All types</option></select></label>
-        <label class="uc-jobs-filter"><span>Work mode</span><select data-jf="mode" aria-label="Filter by work mode"><option value="">Any</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label>
-        <button type="button" class="uc-chip uc-ej-chip uc-jobs-saved-chip" data-jf-saved aria-pressed="false">
-          <span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span> Saved
-        </button>
+      <form class="uc-sec-filters" data-job-filters role="search" aria-label="Filter opportunities">
+        <label class="uc-sec-field uc-sec-field--wide"><span>Search</span><input type="search" data-jf="q" placeholder="Title, company, description…" autocomplete="off"></label>
+        <label class="uc-sec-field"><span>Kind</span><select data-jf="kind">
+          <option value="">All kinds</option><option value="job">Job</option><option value="internship">Internship</option>
+          <option value="freelance">Freelance</option><option value="thesis">Thesis</option></select></label>
+        <label class="uc-sec-field"><span>City</span><select data-jf="city"><option value="">All cities</option></select></label>
+        <label class="uc-sec-field"><span>Work mode</span><select data-jf="remote">
+          <option value="">Any</option><option value="1">Remote possible</option><option value="0">On site</option></select></label>
+        <label class="uc-sec-field"><span>Sector</span><select data-jf="sector"><option value="">All sectors</option></select></label>
+      </form>
+      <div class="uc-sec-quick">
+        <button type="button" class="uc-chip uc-sec-toggle" data-jf-saved aria-pressed="false"><span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span> Saved</button>
+        <button type="button" class="uc-chip uc-sec-toggle" data-jf-mine aria-pressed="false">Posted by me</button>
+        <button type="button" class="uc-chip uc-sec-toggle" data-jf-open aria-pressed="true">Hide closed</button>
+        <button type="button" class="uc-pill-ghost uc-pill-sm" data-job-clear hidden>Clear filters</button>
       </div>
       <p class="uc-ej-status" role="status" aria-live="polite" data-job-status></p>
 
-      <div class="uc-jobs-list uc-stagger" data-job-list>
-        <article class="uc-row uc-job" data-uc-job
-          id="job-risk-strategy-analyst-intern" data-id="risk-strategy-analyst-intern"
-          data-company="Northwind Capital" data-city="Munich" data-type="Internship" data-mode="onsite" data-poster="">
-          <div class="uc-avatar-initials uc-job-logo" style="background:oklch(0.95 0.03 235);" aria-hidden="true">NC</div>
-          <div class="uc-job-body">
-            <h3 class="uc-job-title">Risk Strategy Analyst Intern</h3>
-            <div class="uc-job-meta"><button type="button" class="uc-ej-link" data-job-company>Northwind Capital</button> · <button type="button" class="uc-ej-link" data-job-city>Munich</button> · 6-month internship · On-site · Students &amp; recent graduates</div>
-            <p class="uc-job-desc" hidden>Support the credit-risk strategy team on portfolio monitoring and scenario analysis. Strong Excel/Python and an interest in banking regulation help.</p>
-          </div>
-          <div class="uc-job-actions">
-            <button type="button" class="uc-pill-ghost uc-pill-sm uc-job-ask" data-job-ask>Ask an alum <span class="uc-nudge" aria-hidden="true">→</span></button>
-            <button type="button" class="uc-job-save" data-job-save aria-pressed="false"><span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span></button>
-            <button type="button" class="uc-pill-ink" data-job-apply>Apply</button>
-          </div>
-        </article>
-
-        <article class="uc-row uc-job" data-uc-job
-          id="job-corporate-m-a-senior-associate" data-id="corporate-m-a-senior-associate"
-          data-company="Harbour &amp; Vale Advisory" data-city="Amsterdam" data-type="Permanent" data-mode="hybrid" data-poster="">
-          <div class="uc-avatar-initials uc-job-logo" style="background:oklch(0.95 0.03 275);" aria-hidden="true">HV</div>
-          <div class="uc-job-body">
-            <h3 class="uc-job-title">Corporate M&amp;A Senior Associate</h3>
-            <div class="uc-job-meta"><button type="button" class="uc-ej-link" data-job-company>Harbour &amp; Vale Advisory</button> · <button type="button" class="uc-ej-link" data-job-city>Amsterdam</button> · Permanent · Hybrid · 2–4 years experience</div>
-            <p class="uc-job-desc" hidden>Run workstreams on mid-market buy- and sell-side mandates: modelling, due-diligence coordination and client materials.</p>
-          </div>
-          <div class="uc-job-actions">
-            <button type="button" class="uc-pill-ghost uc-pill-sm uc-job-ask" data-job-ask>Ask an alum <span class="uc-nudge" aria-hidden="true">→</span></button>
-            <button type="button" class="uc-job-save" data-job-save aria-pressed="false"><span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span></button>
-            <button type="button" class="uc-pill-ink" data-job-apply>Apply</button>
-          </div>
-        </article>
-
-        <article class="uc-row uc-job" data-uc-job
-          id="job-data-analyst-sustainability" data-id="data-analyst-sustainability"
-          data-company="Fieldstone Energy" data-city="" data-type="Permanent" data-mode="remote" data-poster="">
-          <div class="uc-avatar-initials uc-job-logo" style="background:oklch(0.95 0.03 145);" aria-hidden="true">FE</div>
-          <div class="uc-job-body">
-            <h3 class="uc-job-title">Data Analyst (Sustainability)</h3>
-            <div class="uc-job-meta"><button type="button" class="uc-ej-link" data-job-company>Fieldstone Energy</button> · Remote (EU time zones) · Permanent · 1–3 years experience</div>
-            <p class="uc-job-desc" hidden>Build the emissions-reporting data pipeline and dashboards used by the finance and operations teams. SQL required; dbt a plus.</p>
-          </div>
-          <div class="uc-job-actions">
-            <button type="button" class="uc-pill-ghost uc-pill-sm uc-job-ask" data-job-ask>Ask an alum <span class="uc-nudge" aria-hidden="true">→</span></button>
-            <button type="button" class="uc-job-save" data-job-save aria-pressed="false"><span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span></button>
-            <button type="button" class="uc-pill-ink" data-job-apply>Apply</button>
-          </div>
-        </article>
-
-        <article class="uc-row uc-job" data-uc-job
-          id="job-marketing-analytics-working-student" data-id="marketing-analytics-working-student"
-          data-company="Kestrel Health" data-city="Berlin" data-type="Part-time" data-mode="hybrid" data-poster="">
-          <div class="uc-avatar-initials uc-job-logo" style="background:oklch(0.95 0.03 25);" aria-hidden="true">KH</div>
-          <div class="uc-job-body">
-            <h3 class="uc-job-title">Marketing Analytics Working Student</h3>
-            <div class="uc-job-meta"><button type="button" class="uc-ej-link" data-job-company>Kestrel Health</button> · <button type="button" class="uc-ej-link" data-job-city>Berlin</button> · Part-time (16–20 h) · Hybrid · Current students</div>
-            <p class="uc-job-desc" hidden>Help the growth team measure campaigns: attribution reports, A/B-test analysis and a weekly KPI review.</p>
-          </div>
-          <div class="uc-job-actions">
-            <button type="button" class="uc-pill-ghost uc-pill-sm uc-job-ask" data-job-ask>Ask an alum <span class="uc-nudge" aria-hidden="true">→</span></button>
-            <button type="button" class="uc-job-save" data-job-save aria-pressed="false"><span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span></button>
-            <button type="button" class="uc-pill-ink" data-job-apply>Apply</button>
-          </div>
-        </article>
-
-        <article class="uc-row uc-job" data-uc-job
-          id="job-technology-investment-director" data-id="technology-investment-director"
-          data-company="Lindqvist &amp; Rowe Partners" data-city="London" data-type="Permanent" data-mode="onsite" data-poster="">
-          <div class="uc-avatar-initials uc-job-logo" style="background:oklch(0.95 0.03 185);" aria-hidden="true">LR</div>
-          <div class="uc-job-body">
-            <h3 class="uc-job-title">Technology Investment Director</h3>
-            <div class="uc-job-meta"><button type="button" class="uc-ej-link" data-job-company>Lindqvist &amp; Rowe Partners</button> · <button type="button" class="uc-ej-link" data-job-city>London</button> · Permanent · On-site · Senior executive</div>
-            <p class="uc-job-desc" hidden>Lead growth-equity investments in European B2B software, from sourcing through board work. 10+ years in investing or operating roles.</p>
-          </div>
-          <div class="uc-job-actions">
-            <button type="button" class="uc-pill-ghost uc-pill-sm uc-job-ask" data-job-ask>Ask an alum <span class="uc-nudge" aria-hidden="true">→</span></button>
-            <button type="button" class="uc-job-save" data-job-save aria-pressed="false"><span class="iconify" data-icon="ph:bookmark-simple-bold" aria-hidden="true"></span></button>
-            <button type="button" class="uc-pill-ink" data-job-apply>Apply</button>
-          </div>
-        </article>
-      </div>
+      <div class="uc-jobs-list" data-job-list></div>
 
       <div class="uc-ej-empty uc-empty-orbit" data-job-empty hidden style="--uc-node-h:185;">
         <div class="uc-empty-nodes" aria-hidden="true"><i></i><u></u><i></i></div>
-        <p>No roles match these filters.</p>
+        <p data-job-empty-t>No opportunities match these filters.</p>
         <div class="uc-ej-empty-actions">
           <button type="button" class="uc-pill-ghost uc-pill-sm" data-job-clear>Clear filters</button>
-          <button type="button" class="uc-pill-ink uc-pill-sm" data-job-post>Post a job</button>
+          <button type="button" class="uc-pill-ink uc-pill-sm" data-job-post>Post an opportunity</button>
         </div>
       </div>
-      <p class="uc-ej-footnote">Saved jobs and cover notes stay on this device. Applying through UniCircle opens once real listings go live.</p>
-    </div>
+      <p class="uc-ej-footnote">Listings are visible to signed-in members only. Apply opens the poster’s link in a new tab, or a message to the poster.</p>
+    </section>
 
-    <!-- Membership tiers -->
     <div data-cards-grid class="uc-cards-2">
       <div class="uc-card" style="padding:28px;">
         <div class="uc-eyebrow" style="margin-bottom:10px;">Standard access</div>
@@ -144,32 +63,24 @@
           <span style="font-size:13px;color:var(--uc-muted);">/ forever</span>
         </div>
         <ul class="uc-jobs-perks">
-          <li>✓ Monthly community newsletter</li>
-          <li>✓ Mentorship &amp; guest lectures</li>
-          <li>✓ Join UniCircle events</li>
-          <li class="is-off">✗ Supporter profile badge</li>
+          <li>✓ Network, feed, events and jobs</li>
+          <li>✓ Mentoring and tutoring requests</li>
+          <li>✓ Classmates attending (counts)</li>
+          <li class="is-off">✗ Supporter badge and classmates’ names</li>
         </ul>
-        <p class="uc-pill-ghost uc-jobs-tier-status" aria-label="Standard access is free and always included">Included for every member</p>
+        <p class="uc-pill-ghost uc-jobs-tier-status">Included for every member</p>
       </div>
       <div class="uc-panel-dark" style="padding:28px;" data-supporter>
-        <div class="uc-eyebrow" style="color:rgba(250,249,246,0.5);margin-bottom:10px;">Give what you can</div>
-        <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:18px;">
-          <span style="font-family:var(--uc-font-display);font-size:42px;">Supporter</span>
-        </div>
-        <div class="uc-jobs-amounts" role="group" aria-label="Choose a contribution amount">
-          <button type="button" class="uc-pill-outline-paper" data-amount="5" aria-pressed="false">€5</button>
-          <button type="button" class="uc-pill-outline-paper" data-amount="10" aria-pressed="true">€10</button>
-          <button type="button" class="uc-pill-outline-paper" data-amount="25" aria-pressed="false">€25</button>
-          <input type="number" min="1" max="1000" step="1" inputmode="numeric" placeholder="Other" aria-label="Other amount in euros" data-amount-other class="uc-jobs-amount-other">
-        </div>
+        <div class="uc-eyebrow" style="color:rgba(250,249,246,0.6);margin-bottom:10px;">Supporter membership</div>
+        <div style="margin-bottom:14px;"><span style="font-family:var(--uc-font-display);font-size:36px;">Supporter</span></div>
         <ul class="uc-jobs-perks uc-jobs-perks--paper">
           <li>✓ Everything in Standard</li>
-          <li>✓ Fund independent hosting directly</li>
-          <li>✓ Supporter profile badge</li>
-          <li>✓ Early access to new features</li>
+          <li>✓ Supporter badge</li>
+          <li>✓ Names of classmates attending events</li>
+          <li>✓ Deep profiles shared with supporters only</li>
         </ul>
-        <button type="button" class="uc-pill-paper" style="width:100%;padding:13px 0;" data-supporter-cta>Become a supporter</button>
-        <p class="uc-jobs-pay-note">Payments aren't live yet — nothing is charged.</p>
+        <p class="uc-sec-paper-note" data-supporter-state>Manual payment for now: tell us you are interested. Nothing is charged in the app.</p>
+        <button type="button" class="uc-pill-paper" style="width:100%;padding:13px 0;" data-supporter-cta>I’m interested</button>
       </div>
     </div>
   </div>

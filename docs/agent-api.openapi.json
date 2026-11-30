@@ -1,0 +1,864 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "UniCircle admin agent API",
+    "version": "1.0.0",
+    "description": "Admin API for AI agents (Claude, ChatGPT, Gemini) that help run the UniCircle alumni network: weekly numbers, member lookup, post moderation, the report queue, announcements and the audit log. One admin key (Bearer). Never returns emails, phone numbers, tester secrets or tokens. Every call, refused ones included, is written to an audit log. Lists are paginated with at most 50 items per page."
+  },
+  "servers": [
+    {
+      "url": "https://api.unicircle.eu"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/uc/agent/stats": {
+      "get": {
+        "operationId": "getStats",
+        "summary": "Friday view: the network's key numbers for the last week",
+        "description": "Members total, new members (7 days), active members (7 days: distinct members who posted, commented, liked or sent a message), posts and comments (7 days), mentorships closed (30 days), open reports and open jobs.",
+        "responses": {
+          "200": {
+            "description": "Key numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/members": {
+      "get": {
+        "operationId": "listMembers",
+        "summary": "Search members (no emails or phone numbers)",
+        "description": "Newest first. q searches name and headline. Filters combine with AND.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Text in name or headline",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "programme",
+            "in": "query",
+            "required": false,
+            "description": "Exact programme name",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "grad_year",
+            "in": "query",
+            "required": false,
+            "description": "Graduation year",
+            "schema": {
+              "type": "integer",
+              "minimum": 1950,
+              "maximum": 2100
+            }
+          },
+          {
+            "name": "tutorial_group",
+            "in": "query",
+            "required": false,
+            "description": "Exact tutorial group",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/perPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/posts": {
+      "get": {
+        "operationId": "listPosts",
+        "summary": "List posts for moderation (text cut to 500 characters)",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Text in the post or its title",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "description": "Hashtag without #, e.g. finance",
+            "schema": {
+              "type": "string",
+              "maxLength": 30
+            }
+          },
+          {
+            "name": "hidden",
+            "in": "query",
+            "required": false,
+            "description": "true = only hidden posts, false = only visible posts, empty = both",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/perPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of posts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/posts/{id}/hide": {
+      "post": {
+        "operationId": "hidePost",
+        "summary": "Hide a post from members (the author still sees it)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Post after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/posts/{id}/unhide": {
+      "post": {
+        "operationId": "unhidePost",
+        "summary": "Show a hidden post to members again",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModerationNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Post after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/reports": {
+      "get": {
+        "operationId": "listReports",
+        "summary": "The report queue (oldest first)",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "open (default), actioned, dismissed or all",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "actioned",
+                "dismissed",
+                "all"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/perPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of reports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/reports/{id}/resolve": {
+      "post": {
+        "operationId": "resolveReport",
+        "summary": "Resolve an open report; actioned also hides the reported post, comment or job",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "resolution"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "actioned",
+                      "dismissed"
+                    ],
+                    "description": "actioned = the report was right (item gets hidden); dismissed = no action"
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Short reason, kept with the report"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Report after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "The report is already resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/announcements": {
+      "post": {
+        "operationId": "createAnnouncement",
+        "summary": "Publish an announcement to the feed (posted by the UniCircle team account)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "text"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new announcement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/audit": {
+      "get": {
+        "operationId": "listAudit",
+        "summary": "Last calls of this API (newest first)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/perPage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of audit rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "501": {
+            "$ref": "#/components/responses/NotEnabled"
+          }
+        }
+      }
+    },
+    "/api/uc/agent/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "This specification (public, no key needed)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The admin key UC_AGENT_KEY"
+      }
+    },
+    "parameters": {
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Record id (15 characters)",
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-z0-9]{15}$"
+        }
+      },
+      "page": {
+        "name": "page",
+        "in": "query",
+        "required": false,
+        "description": "Page number, starts at 1",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "perPage": {
+        "name": "perPage",
+        "in": "query",
+        "required": false,
+        "description": "Items per page, at most 50",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 20
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or wrong key",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotEnabled": {
+        "description": "The API is switched off on the server (no key, or no announcement author configured)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such record",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Invalid input",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "properties": {
+          "members_total": {
+            "type": "integer"
+          },
+          "members_new_7d": {
+            "type": "integer"
+          },
+          "members_active_7d": {
+            "type": "integer",
+            "description": "Distinct members who posted, commented, liked or sent a message in the last 7 days"
+          },
+          "posts_7d": {
+            "type": "integer"
+          },
+          "comments_7d": {
+            "type": "integer"
+          },
+          "mentorships_closed_30d": {
+            "type": "integer"
+          },
+          "reports_open": {
+            "type": "integer"
+          },
+          "jobs_open": {
+            "type": "integer"
+          },
+          "generated": {
+            "type": "string",
+            "description": "UTC time of the numbers"
+          }
+        }
+      },
+      "Member": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "programme": {
+            "type": "string"
+          },
+          "grad_year": {
+            "type": "integer"
+          },
+          "tutorial_group": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "mentor": {
+            "type": "boolean"
+          },
+          "supporter": {
+            "type": "boolean"
+          },
+          "created": {
+            "type": "string"
+          }
+        }
+      },
+      "Post": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "At most 500 characters"
+          },
+          "likes": {
+            "type": "integer"
+          },
+          "comments_count": {
+            "type": "integer"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "post",
+              "comment",
+              "job",
+              "user",
+              "unknown"
+            ]
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "item_preview": {
+            "type": "string",
+            "description": "First 200 characters of the reported item (or the member's name)"
+          },
+          "item_hidden": {
+            "type": "boolean"
+          },
+          "reporter_name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          }
+        }
+      },
+      "ModerationNote": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Why (kept in the audit log)"
+          }
+        }
+      },
+      "MemberPage": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "perPage": {
+            "type": "integer"
+          },
+          "totalItems": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          }
+        }
+      },
+      "PostPage": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "perPage": {
+            "type": "integer"
+          },
+          "totalItems": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            }
+          }
+        }
+      },
+      "ReportPage": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "perPage": {
+            "type": "integer"
+          },
+          "totalItems": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            }
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "perPage": {
+            "type": "integer"
+          },
+          "totalItems": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            }
+          }
+        }
+      }
+    }
+  }
+}
