@@ -2,6 +2,11 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-30 - Claude - claude/ci-gate-fix
+- Changed: CI was red on every PR since 25 Nov for three reasons, none of them the PR's own code. (1) `tools/mock-pb.mjs` had no `jev_memory` collection (added with Jev on 25 Nov), so `#profile` got a 404 and app-gate failed `profile@1440/390`; the mock now has it, owner-only list/delete like the real rule. (2) `tools/qa-crawler.mjs` left response bodies unread; on Node 22 with python http.server that crashes fetch (`assert(!this.paused)`), seen on PR #22. It now reads every body. (3) A local crawl also fetched absolute `https://unicircle.eu/...` links (canonical, og:image) from the runner, which All-Inkl refuses ("fetch failed"); a local crawl now checks only the local build (`--external` to include them) and skips the api health probe. CI no longer touches KAS or LMS.
+- Unverified: `jobs@1440` timed out once (60 s probe) on PR #21; not reproduced locally, treat as a flake if it returns.
+- Needs Jean: GitHub settings. `uc-next` branch protection has no required status check and no review, so a red PR can be merged by any writer. Add `ci` as a required check on `uc-next` (keep code-owner review for backend/deploy/.github). `main` is 70 commits behind `uc-next` and is not the default branch: retire it or fast-forward it.
+
 ## 2026-11-29 - Maxime (with Claude) - maxime/waitlist-team-section
 - Changed: `waitlist.html` gets a "Who builds this" section after the hero (team photo `assets/img/team.jpg` + short text on why alumni) and an italic line under the "For alumni" paragraph. Styles at the end of `css/uc-waitlist-glimpse.css` (`?v=20261129`). Everyone in the photo agreed to be on the site (Maxime).
 - Unverified: the "over 95,000" alumni number has no source yet (Maxime's figure). Not deployed.
