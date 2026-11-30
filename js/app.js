@@ -16,6 +16,8 @@ document.addEventListener('DOMContentLoaded', () => {
     'pbl-hub': 'components/pbl-hub.html',
     map: 'components/map.html',
     benefits: 'components/benefits.html',
+    explore: 'components/explore.html',
+    notifications: 'components/notifications.html',
     landing: 'components/landing.html'
   };
   // `#page?key=value` → page name + params (e.g. #network?q=finance&city=Berlin).
@@ -42,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // The menu is on the RIGHT (content left, navigation + messages right) and its
   // dots are real nodes of the constellation behind it (see js/uc-constellation.js).
   const RAIL_ITEMS = [
-    ['feed', 'Feed', '235'], ['network', 'Network', '275'],
+    ['feed', 'Feed', '235'], ['explore', 'Explore', '210'], ['notifications', 'Notifications', '15'], ['network', 'Network', '275'],
     ['map', 'Map', '25'], ['mentoring', 'Mentor & Tutor', '45'],
     ['events', 'Events', '305'], ['pbl-hub', 'Case Hub', '145'],
     ['jobs', 'Jobs', '185'], ['benefits', 'Why UniCircle', '90'], ['profile', 'My profile', '260']
@@ -52,7 +54,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const on = active === it[0];
       return '<a href="#' + it[0] + '" class="uc-rail-link' + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
         + ' style="--h:' + it[2] + '"' + (on ? ' aria-current="page"' : '') + '>'
-        + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1] + '</a>';
+        + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1]
+        + (it[0] === 'notifications' ? '<span class="uc-rail-badge" id="uc-rail-notif-badge" hidden>0</span>' : '') + '</a>';
     }).join('');
     return '<nav class="uc-rail" aria-label="Primary">'
       + '<canvas class="uc-rail-canvas" aria-hidden="true"></canvas>'

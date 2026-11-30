@@ -105,7 +105,9 @@ extra = [text("headline", maxlen=255), text("location", maxlen=120), text("degre
          boolf("accepts_internship"), boolf("accepts_mentoring"), boolf("accepts_collab"),
          # hidden-link testers (uc_tester.pb.js); server-written only, see NO_SERVER
          boolf("tester"), dict(text("tester_secret", maxlen=64), hidden=True),
-         filef("cover", 5242880, IMG, ["400x133", "1200x400", "792x198", "1584x396"])]
+         filef("cover", 5242880, IMG, ["400x133", "1200x400", "792x198", "1584x396"]),
+         # cohort hook (M1, the oldest promise): find classmates by programme, year and tutorial group
+         text("programme", maxlen=120), number("grad_year", 1950, 2100, True), text("tutorial_group", maxlen=40)]
 # Existing `avatar` (PocketBase default file field): images only, 2 MB, thumbnails.
 fields = []
 have_users = {f["name"] for f in users["fields"]}
@@ -158,18 +160,34 @@ def upsert(name, spec):
     print(f"{name} create:", st, r.get("name") or r)
     return r
 
-# 2) posts
+# 2) posts — members only (Jean, 2026-11-30). Counters, `hidden` and `tags` are server-owned
+#    (backend/pb_hooks/uc_social.pb.js). `kind`: "" or "post" = feed post, "case" = Case Hub,
+#    "announcement" = written only through the admin agent API (superuser).
+POST_SERVER = ("@request.body.likes:isset = false && @request.body.comments_count:isset = false"
+               " && @request.body.hidden:isset = false && @request.body.tags:isset = false")
+POST_KIND = ('(@request.body.kind:isset = false || @request.body.kind = "" || @request.body.kind = "post"'
+             ' || @request.body.kind = "case")')
+IMG_POST = ["image/jpeg", "image/png", "image/webp", "image/gif"]
 posts = {
     "name": "posts", "type": "base",
-    "listRule": "", "viewRule": "",
-    "createRule": "@request.auth.id != ''",
-    "updateRule": "author = @request.auth.id",
+    "listRule": "@request.auth.id != '' && (hidden = false || author = @request.auth.id)",
+    "viewRule": "@request.auth.id != '' && (hidden = false || author = @request.auth.id)",
+    "createRule": f"@request.auth.id != '' && author = @request.auth.id && {POST_SERVER} && {POST_KIND}",
+    "updateRule": (f"author = @request.auth.id && {POST_SERVER} && @request.body.author:isset = false"
+                   " && @request.body.kind:isset = false"),
     "deleteRule": "author = @request.auth.id",
+    "indexes": ["CREATE INDEX idx_posts_created ON posts (`created`)",
+                "CREATE INDEX idx_posts_author ON posts (`author`, `created`)",
+                "CREATE INDEX idx_posts_kind ON posts (`kind`, `created`)"],
     "fields": [relation("author", USERS_ID, True, True), text("text", True, 5000),
-               urlf("image", False), text("degree", False, 20), number("likes"),
+               urlf("image", False), text("degree", False, 20), number("likes", 0, None, True),
+               dict(filef("media", 8388608, IMG_POST, ["320x320", "640x0", "1080x0"]), maxSelect=4),
+               number("comments_count", 0, None, True), boolf("hidden"), text("tags", False, 300),
+               text("kind", False, 20), text("title", False, 160),
                created(), updated()],
 }
-upsert("posts", posts)
+P = upsert("posts", posts)
+POSTS_ID = P.get("id")
 
 # 3) messages (1:1 chat)
 messages = {
@@ -253,8 +271,11 @@ upsert("user_locations", user_locations)
 # --- in-depth profile: written by the member only (source = self / linkedin_import), never pre-filled for others
 profiles_deep = {
     "name": "profiles_deep", "type": "base",
-    "listRule": f"{AUTH} != '' && (visibility != \"private\" || user = @request.auth.id)",
-    "viewRule": f"{AUTH} != '' && (visibility != \"private\" || user = @request.auth.id)",
+    # visibility: "" / "members" = all members, "supporters" = supporters only (M6 premium gate), "private" = owner
+    "listRule": (f"{AUTH} != '' && ((visibility != \"private\" && (visibility != \"supporters\""
+                 " || @request.auth.supporter = true)) || user = @request.auth.id)"),
+    "viewRule": (f"{AUTH} != '' && ((visibility != \"private\" && (visibility != \"supporters\""
+                 " || @request.auth.supporter = true)) || user = @request.auth.id)"),
     "createRule": f"user = @request.auth.id && @request.body.is_sample:isset = false",
     "updateRule": f"{OWN} && @request.body.user:isset = false && @request.body.is_sample:isset = false",
     "deleteRule": OWN,
@@ -388,6 +409,124 @@ jev_memory = {
 }
 upsert("jev_memory", jev_memory)
 
+# =========================================================================== social layer
+# Contract: docs/social/CONTRACT.md. Hooks: backend/pb_hooks/uc_social.pb.js. Gate: verify_social.py.
+SELECT = lambda name, values: {"type": "select", "name": name, "required": False, "maxSelect": 1,
+                               "values": values, "hidden": False, "presentable": False, "system": False}
+
+# likes: one per (post, user); the hook recounts posts.likes and notifies the author
+post_likes = {
+    "name": "post_likes", "type": "base",
+    "listRule": AUTHED, "viewRule": AUTHED,
+    "createRule": "user = @request.auth.id",
+    "updateRule": None, "deleteRule": OWN,
+    "indexes": ["CREATE UNIQUE INDEX idx_post_likes_pair ON post_likes (`post`, `user`)",
+                "CREATE INDEX idx_post_likes_user ON post_likes (`user`)"],
+    "fields": [relation("post", POSTS_ID, True, True), relation("user", USERS_ID, True, True), created()],
+}
+upsert("post_likes", post_likes)
+
+# comments: flat thread with optional one-level reply (`parent`); hook recounts comments_count
+CM_SPEC = {
+    "name": "comments", "type": "base",
+    "listRule": f"{AUTHED} && (hidden = false || author = @request.auth.id)",
+    "viewRule": f"{AUTHED} && (hidden = false || author = @request.auth.id)",
+    "createRule": "author = @request.auth.id && @request.body.hidden:isset = false",
+    "updateRule": ("author = @request.auth.id && @request.body.hidden:isset = false"
+                   " && @request.body.post:isset = false && @request.body.author:isset = false"
+                   " && @request.body.parent:isset = false"),
+    "deleteRule": "author = @request.auth.id || post.author = @request.auth.id",
+    "indexes": ["CREATE INDEX idx_comments_post ON comments (`post`, `created`)"],
+    "fields": [relation("post", POSTS_ID, True, True), relation("author", USERS_ID, True, True),
+               text("text", True, 1000), boolf("hidden"), created(), updated()],
+}
+CM_ID = upsert("comments", CM_SPEC).get("id")
+CM_SPEC["fields"].append(relation("parent", CM_ID, False, True))   # one-level replies (self relation)
+upsert("comments", CM_SPEC)
+
+# follows: directed; you cannot follow yourself; the hook refuses when either side blocked the other
+upsert("follows", {
+    "name": "follows", "type": "base",
+    "listRule": AUTHED, "viewRule": AUTHED,
+    "createRule": "follower = @request.auth.id && following != @request.auth.id",
+    "updateRule": None, "deleteRule": "follower = @request.auth.id",
+    "indexes": ["CREATE UNIQUE INDEX idx_follows_pair ON follows (`follower`, `following`)",
+                "CREATE INDEX idx_follows_following ON follows (`following`)"],
+    "fields": [relation("follower", USERS_ID, True, True), relation("following", USERS_ID, True, True), created()],
+})
+
+# jobs: members post jobs/internships; reported jobs can be hidden by the server
+JOB_KIND = ('(@request.body.kind = "job" || @request.body.kind = "internship" || @request.body.kind = "freelance"'
+            ' || @request.body.kind = "thesis")')
+jb = upsert("jobs", {
+    "name": "jobs", "type": "base",
+    "listRule": f"{AUTHED} && (hidden = false || poster = @request.auth.id)",
+    "viewRule": f"{AUTHED} && (hidden = false || poster = @request.auth.id)",
+    "createRule": f"poster = @request.auth.id && @request.body.hidden:isset = false && {JOB_KIND}",
+    "updateRule": ("poster = @request.auth.id && @request.body.hidden:isset = false"
+                   f" && @request.body.poster:isset = false && (@request.body.kind:isset = false || {JOB_KIND})"),
+    "deleteRule": "poster = @request.auth.id",
+    "indexes": ["CREATE INDEX idx_jobs_created ON jobs (`created`)"],
+    "fields": [relation("poster", USERS_ID, True, True), text("title", True, 140), text("company", True, 120),
+               text("city", False, 80), boolf("remote"), text("kind", True, 20), text("sector", False, 60),
+               text("description", False, 4000), urlf("apply_url"), datef("closes"), boolf("hidden"),
+               created(), updated()],
+})
+JOBS_ID = jb.get("id")
+
+# saves: private bookmarks of a post or a job (exactly one of the two)
+upsert("saves", {
+    "name": "saves", "type": "base",
+    "listRule": OWN, "viewRule": OWN,
+    "createRule": ("user = @request.auth.id && ((@request.body.post != '' && @request.body.job:isset = false)"
+                   " || (@request.body.job != '' && @request.body.post:isset = false))"),
+    "updateRule": None, "deleteRule": OWN,
+    "indexes": ["CREATE UNIQUE INDEX idx_saves_post ON saves (`user`, `post`) WHERE post != ''",
+                "CREATE UNIQUE INDEX idx_saves_job ON saves (`user`, `job`) WHERE job != ''"],
+    "fields": [relation("user", USERS_ID, True, True), relation("post", POSTS_ID, False, True),
+               relation("job", JOBS_ID, False, True), created()],
+})
+
+# notifications: written only by hooks; the owner reads, marks read and deletes
+NOTIF_KINDS = ["like", "comment", "reply", "follow", "message", "mentorship", "collab", "rsvp", "system"]
+upsert("notifications", {
+    "name": "notifications", "type": "base",
+    "listRule": OWN, "viewRule": OWN, "createRule": None,
+    "updateRule": ("user = @request.auth.id && @request.body.user:isset = false && @request.body.actor:isset = false"
+                   " && @request.body.kind:isset = false && @request.body.text:isset = false"
+                   " && @request.body.post:isset = false && @request.body.link:isset = false"),
+    "deleteRule": OWN,
+    "indexes": ["CREATE INDEX idx_notif_user ON notifications (`user`, `read`, `created`)"],
+    "fields": [relation("user", USERS_ID, True, True), relation("actor", USERS_ID, False, True),
+               SELECT("kind", NOTIF_KINDS), text("text", False, 200), relation("post", POSTS_ID, False, True),
+               text("link", False, 200), boolf("read"), created()],
+})
+
+# reports: a member reports a post, comment, job or member; 3 distinct reports hide the item (hook)
+REASONS = ["spam", "harassment", "false_info", "privacy", "inappropriate", "other"]
+upsert("reports", {
+    "name": "reports", "type": "base",
+    "listRule": "reporter = @request.auth.id", "viewRule": "reporter = @request.auth.id",
+    "createRule": ("reporter = @request.auth.id && @request.body.status:isset = false"
+                   " && @request.body.resolution:isset = false"),
+    "updateRule": None, "deleteRule": None,
+    "indexes": ["CREATE INDEX idx_reports_status ON reports (`status`, `created`)"],
+    "fields": [relation("reporter", USERS_ID, True, True), relation("post", POSTS_ID, False, True),
+               relation("comment", CM_ID, False, True), relation("job", JOBS_ID, False, True),
+               relation("target_user", USERS_ID, False, True), SELECT("reason", REASONS),
+               text("note", False, 500), SELECT("status", ["open", "actioned", "dismissed"]),
+               text("resolution", False, 300), created(), updated()],
+})
+
+# agent_audit: every call of the admin agent API (uc_agent.pb.js); superuser-only
+upsert("agent_audit", {
+    "name": "agent_audit", "type": "base",
+    "listRule": None, "viewRule": None, "createRule": None, "updateRule": None, "deleteRule": None,
+    "indexes": ["CREATE INDEX idx_agent_audit_created ON agent_audit (`created`)"],
+    "fields": [text("method", True, 8), text("path", True, 200), number("status", 0, 999, True),
+               text("ip", False, 64), text("agent", False, 120), text("note", False, 300), created()],
+})
+
 # --- optional: PocketBase rate limiting (OFF unless UC_RATE_LIMITS=1: it changes production behaviour)
 if os.environ.get("UC_RATE_LIMITS") == "1":
     rules = [{"label": "*:auth", "maxRequests": 20, "duration": 60, "audience": ""},
@@ -396,6 +535,13 @@ if os.environ.get("UC_RATE_LIMITS") == "1":
              {"label": "conversation_messages:create", "maxRequests": 60, "duration": 60, "audience": ""},
              {"label": "collab_requests:create", "maxRequests": 20, "duration": 3600, "audience": ""},
              {"label": "events:create", "maxRequests": 10, "duration": 3600, "audience": ""},
+             {"label": "posts:create", "maxRequests": 30, "duration": 3600, "audience": ""},
+             {"label": "comments:create", "maxRequests": 30, "duration": 60, "audience": ""},
+             {"label": "post_likes:create", "maxRequests": 120, "duration": 60, "audience": ""},
+             {"label": "follows:create", "maxRequests": 60, "duration": 3600, "audience": ""},
+             {"label": "reports:create", "maxRequests": 20, "duration": 3600, "audience": ""},
+             {"label": "jobs:create", "maxRequests": 10, "duration": 3600, "audience": ""},
+             {"label": "/api/uc/agent/", "maxRequests": 120, "duration": 60, "audience": ""},
              {"label": "/api/", "maxRequests": 600, "duration": 60, "audience": ""}]
     st, r = req("PATCH", "/api/settings", {"rateLimits": {"enabled": True, "rules": rules}})
     print("rate limits:", st, "" if st == 200 else r)
