@@ -125,8 +125,8 @@ onRecordUpdateRequest((e) => {
 
 // ---------------------------------------------------------------- settings, deep profile, users: strict values
 
-onRecordCreateRequest((e) => { const lib = require(`${__hooks}/uc_lib.js`); lib.requireOneOf(e, "visibility", ["members", "private"]); lib.requireOneOf(e, "source", ["self", "linkedin_import"]); e.next(); }, "profiles_deep");
-onRecordUpdateRequest((e) => { const lib = require(`${__hooks}/uc_lib.js`); lib.requireOneOf(e, "visibility", ["members", "private"]); lib.requireOneOf(e, "source", ["self", "linkedin_import"]); e.next(); }, "profiles_deep");
+onRecordCreateRequest((e) => { const lib = require(`${__hooks}/uc_lib.js`); lib.requireOneOf(e, "visibility", ["members", "supporters", "private"]); lib.requireOneOf(e, "source", ["self", "linkedin_import"]); e.next(); }, "profiles_deep");
+onRecordUpdateRequest((e) => { const lib = require(`${__hooks}/uc_lib.js`); lib.requireOneOf(e, "visibility", ["members", "supporters", "private"]); lib.requireOneOf(e, "source", ["self", "linkedin_import"]); e.next(); }, "profiles_deep");
 
 
 // ---------------------------------------------------------------- group chat

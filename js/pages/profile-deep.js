@@ -52,7 +52,7 @@
     try {
       const res = await UCP.api('GET', '/api/collections/profiles_deep/records?perPage=1&filter=' + q(id));
       const row = res && res.items && res.items[0];
-      if (!row) html = '<p class="uc-deep-fine">This member has not added an in-depth profile.</p>';
+      if (!row) html = '<p class="uc-deep-fine">No in-depth profile to show (none added, or shared with supporters only).</p>';
       else if (row.visibility === 'private') html = '<p class="uc-deep-fine">This member keeps their profile private.</p>';
       else html = readOnly(row) || '<p class="uc-deep-fine">This member has not added an in-depth profile.</p>';
     } catch (e) {
@@ -62,7 +62,7 @@
   }
 
   function formHtml(row) {
-    const vis = row && row.visibility === 'private' ? 'private' : 'members';
+    const vis = row && (row.visibility === 'private' || row.visibility === 'supporters') ? row.visibility : 'members';
     const areas = FIELDS.map((f) =>
       '<div class="uc-deep-field"><label for="uc-deep-' + f.k + '" class="uc-mc-label">' + esc(f.label) + '</label>'
       + '<textarea id="uc-deep-' + f.k + '" name="' + f.k + '" rows="' + f.rows + '" maxlength="' + f.max + '"'
@@ -72,7 +72,7 @@
       '<div class="uc-deep-field"><label for="uc-deep-' + l.k + '" class="uc-mc-label">' + esc(l.label) + '</label>'
       + '<input type="url" id="uc-deep-' + l.k + '" name="' + l.k + '" maxlength="300" placeholder="https://" value="' + esc(row ? row[l.k] || '' : '') + '"></div>').join('');
     return '<p class="uc-deep-note">Do not add health, religion, politics, union membership, sexual orientation or other sensitive data. '
-      + 'Visible to signed-in members only, unless you set it to private.</p>'
+      + 'Visible to signed-in members only, unless you limit it to supporters or set it to private.</p>'
       + '<details class="uc-deep-helper" data-deep-helper><summary>Structure my text</summary>'
       + '<div class="uc-deep-helper-body">'
       + '<p class="uc-deep-fine">Paste your CV or the About text from LinkedIn. It is sent to Google\'s Gemini model to be structured. Names, email addresses, phone numbers and links are removed first in your browser. UniCircle does not store it; only what you save below is kept.</p>'
@@ -85,6 +85,7 @@
       + '<form class="uc-deep-form" data-deep-form novalidate>' + areas + '<div class="uc-deep-links-row">' + links + '</div>'
       + '<fieldset class="uc-deep-vis"><legend class="uc-mc-label">Who can see this</legend>'
       + '<label class="uc-deep-radio"><input type="radio" name="visibility" value="members"' + (vis === 'members' ? ' checked' : '') + '> Signed-in members</label>'
+      + '<label class="uc-deep-radio"><input type="radio" name="visibility" value="supporters"' + (vis === 'supporters' ? ' checked' : '') + '> Supporters only (members with a supporter membership)</label>'
       + '<label class="uc-deep-radio"><input type="radio" name="visibility" value="private"' + (vis === 'private' ? ' checked' : '') + '> Only me</label></fieldset>'
       + '<div class="uc-deep-actions"><button type="submit" class="uc-pill-ink" data-deep-save>Save</button>'
       + '<span class="uc-deep-fine" role="status" aria-live="polite" data-deep-note></span></div></form>';
@@ -137,7 +138,7 @@
         body[l.k] = v;
       }
       const vis = form.querySelector('input[name="visibility"]:checked');
-      body.visibility = vis && vis.value === 'private' ? 'private' : 'members';
+      body.visibility = vis && (vis.value === 'private' || vis.value === 'supporters') ? vis.value : 'members';
       body.source = usedImport ? 'linkedin_import' : 'self';
       saveBtn.disabled = true; note.textContent = 'Saving…';
       try {

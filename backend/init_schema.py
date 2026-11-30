@@ -181,7 +181,7 @@ posts = {
                 "CREATE INDEX idx_posts_kind ON posts (`kind`, `created`)"],
     "fields": [relation("author", USERS_ID, True, True), text("text", True, 5000),
                urlf("image", False), text("degree", False, 20), number("likes", 0, None, True),
-               dict(filef("media", 8388608, IMG_POST, ["320x320", "640x0", "1080x0"]), maxSelect=4),
+               dict(filef("media", 8388608, IMG_POST, ["320x320", "640x0", "1080x0"], protected=True), maxSelect=4),
                number("comments_count", 0, None, True), boolf("hidden"), text("tags", False, 300),
                text("kind", False, 20), text("title", False, 160),
                created(), updated()],
@@ -417,7 +417,9 @@ SELECT = lambda name, values: {"type": "select", "name": name, "required": False
 # likes: one per (post, user); the hook recounts posts.likes and notifies the author
 post_likes = {
     "name": "post_likes", "type": "base",
-    "listRule": AUTHED, "viewRule": AUTHED,
+    # attack 2026-11-30: who liked a hidden post must not leak
+    "listRule": f"{AUTHED} && (post.hidden = false || post.author = @request.auth.id || user = @request.auth.id)",
+    "viewRule": f"{AUTHED} && (post.hidden = false || post.author = @request.auth.id || user = @request.auth.id)",
     "createRule": "user = @request.auth.id",
     "updateRule": None, "deleteRule": OWN,
     "indexes": ["CREATE UNIQUE INDEX idx_post_likes_pair ON post_likes (`post`, `user`)",
@@ -429,8 +431,11 @@ upsert("post_likes", post_likes)
 # comments: flat thread with optional one-level reply (`parent`); hook recounts comments_count
 CM_SPEC = {
     "name": "comments", "type": "base",
-    "listRule": f"{AUTHED} && (hidden = false || author = @request.auth.id)",
-    "viewRule": f"{AUTHED} && (hidden = false || author = @request.auth.id)",
+    # attack 2026-11-30: comments under a hidden post stay hidden too (list, view, realtime)
+    "listRule": (f"{AUTHED} && (hidden = false || author = @request.auth.id)"
+                 " && (post.hidden = false || post.author = @request.auth.id || author = @request.auth.id)"),
+    "viewRule": (f"{AUTHED} && (hidden = false || author = @request.auth.id)"
+                 " && (post.hidden = false || post.author = @request.auth.id || author = @request.auth.id)"),
     "createRule": "author = @request.auth.id && @request.body.hidden:isset = false",
     "updateRule": ("author = @request.auth.id && @request.body.hidden:isset = false"
                    " && @request.body.post:isset = false && @request.body.author:isset = false"
@@ -478,8 +483,10 @@ JOBS_ID = jb.get("id")
 upsert("saves", {
     "name": "saves", "type": "base",
     "listRule": OWN, "viewRule": OWN,
-    "createRule": ("user = @request.auth.id && ((@request.body.post != '' && @request.body.job:isset = false)"
-                   " || (@request.body.job != '' && @request.body.post:isset = false))"),
+    "createRule": ("user = @request.auth.id && ((@request.body.post != '' && @request.body.job:isset = false"
+                   " && (@request.body.post.hidden = false || @request.body.post.author = @request.auth.id))"
+                   " || (@request.body.job != '' && @request.body.post:isset = false"
+                   " && (@request.body.job.hidden = false || @request.body.job.poster = @request.auth.id)))"),
     "updateRule": None, "deleteRule": OWN,
     "indexes": ["CREATE UNIQUE INDEX idx_saves_post ON saves (`user`, `post`) WHERE post != ''",
                 "CREATE UNIQUE INDEX idx_saves_job ON saves (`user`, `job`) WHERE job != ''"],

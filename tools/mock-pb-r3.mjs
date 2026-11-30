@@ -115,7 +115,7 @@ export function install(ctx) {
       const going = ['u1', 'u2', 'u5'].filter((id) => id !== me.id).map(U).filter(Boolean);
       const tut = going.filter((u) => u.tutorial_group && u.tutorial_group === me.tutorial_group);
       const py = going.filter((u) => u.programme === me.programme && u.grad_year === me.grad_year);
-      return send(res, 200, { same_tutorial: tut.length, same_programme_year: py.length, names: me.supporter ? [...new Set([...tut, ...py])].map((u) => u.name) : [] }), true;
+      { const k = (n) => (me.supporter || n >= 3 ? n : 0); return send(res, 200, { same_tutorial: k(tut.length), same_programme_year: k(py.length), few: !me.supporter && ((tut.length > 0 && tut.length < 3) || (py.length > 0 && py.length < 3)), names: me.supporter ? [...new Set([...tut, ...py])].map((u) => u.name) : [] }), true; }
     }
     if (!(m = p.match(/^\/api\/collections\/(\w+)\/records(?:\/(\w+))?$/))) return false;
     const [, col, id] = m; if (!SOCIAL.includes(col)) return false;

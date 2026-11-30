@@ -10,7 +10,10 @@
     </form>
   </div>
 
-  <div style="display:flex;flex-direction:column;gap:24px;">
+  <!-- Another member's profile (#profile?id=<id>), rendered by profile.js -->
+  <div data-pf-other class="uc-sec-stack" hidden></div>
+
+  <div data-pf-own style="display:flex;flex-direction:column;gap:24px;">
 
     <!-- Identity card -->
     <div style="border-radius:28px;background:var(--uc-card);border:1px solid var(--uc-border);box-shadow:var(--uc-shadow);overflow:hidden;">
@@ -59,6 +62,24 @@
       <div data-pf="about" style="font-size:14px;line-height:1.7;color:var(--uc-ink-2);">
         <p style="margin:0;">Tell your circle what you do and what you can help with — add a headline, programme and mentoring offer.</p>
       </div>
+    </div>
+
+    <!-- Cohort: programme, graduation year, tutorial group (find classmates) -->
+    <div class="uc-card" id="uc-pf-cohort" aria-labelledby="uc-pf-co-title">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px;">
+        <h2 class="uc-h2" id="uc-pf-co-title">Cohort</h2>
+        <a href="#network?mine=1" class="uc-pf-inline" data-pf-co-find>Find my tutorial group <span class="uc-nudge" aria-hidden="true">→</span></a>
+      </div>
+      <p class="uc-pf-fine" style="margin:0 0 14px;">Classmates find you by programme, graduation year and tutorial group. Visible to signed-in members.</p>
+      <form data-pf-co-form class="uc-sec-filters" novalidate>
+        <label class="uc-sec-field"><span>Programme</span><input name="programme" maxlength="120" autocomplete="off" placeholder="e.g. M.Sc. Finance"></label>
+        <label class="uc-sec-field"><span>Graduation year</span><input name="grad_year" type="number" inputmode="numeric" min="1950" max="2100" step="1" placeholder="e.g. 2019"></label>
+        <label class="uc-sec-field"><span>Tutorial group</span><input name="tutorial_group" maxlength="40" autocomplete="off" placeholder="e.g. T-07"></label>
+        <div class="uc-sec-formrow">
+          <button type="submit" class="uc-pill-ink" data-pf-co-save>Save cohort</button>
+          <span class="uc-pf-fine" role="status" aria-live="polite" data-pf-co-note></span>
+        </div>
+      </form>
     </div>
 
     <section data-uc-slot="deep"></section>
@@ -154,8 +175,8 @@
       </div>
       <div class="uc-stats-3">
         <div class="uc-stat"><div class="uc-stat-n" data-pf-count="posts">—</div><div class="uc-stat-l">Posts published</div></div>
-        <div class="uc-stat"><div class="uc-stat-n" data-pf-count="peers">—</div><div class="uc-stat-l">People you’ve messaged</div></div>
-        <div class="uc-stat"><div class="uc-stat-n" data-pf-count="connects">—</div><div class="uc-stat-l">Saved to connect (this device)</div></div>
+        <div class="uc-stat"><a class="uc-sec-statlink" href="#network?tab=followers"><span class="uc-stat-n" data-pf-count="followers">—</span><span class="uc-stat-l">Followers</span></a></div>
+        <div class="uc-stat"><a class="uc-sec-statlink" href="#network?tab=following"><span class="uc-stat-n" data-pf-count="following">—</span><span class="uc-stat-l">Following</span></a></div>
       </div>
     </div>
 
@@ -170,19 +191,16 @@
       </div>
       <div role="tablist" aria-label="Activity" class="uc-pf-tabs">
         <button type="button" role="tab" id="uc-pf-tab-posts" aria-controls="uc-pf-panel-posts" aria-selected="true" data-pf-tab="posts" class="uc-pill-ink uc-pill-sm">Posts</button>
-        <button type="button" role="tab" id="uc-pf-tab-comments" aria-controls="uc-pf-panel-comments" aria-selected="false" tabindex="-1" data-pf-tab="comments" class="uc-pill-ghost uc-pill-sm">Comments</button>
-        <button type="button" role="tab" id="uc-pf-tab-documents" aria-controls="uc-pf-panel-documents" aria-selected="false" tabindex="-1" data-pf-tab="documents" class="uc-pill-ghost uc-pill-sm">Documents</button>
+        <button type="button" role="tab" id="uc-pf-tab-saved" aria-controls="uc-pf-panel-saved" aria-selected="false" tabindex="-1" data-pf-tab="saved" class="uc-pill-ghost uc-pill-sm">Saved</button>
       </div>
       <div role="tabpanel" id="uc-pf-panel-posts" aria-labelledby="uc-pf-tab-posts" data-pf-panel="posts">
-        <div data-pf-posts class="uc-cards-2">
+        <div data-pf-posts class="uc-sec-grid">
           <p class="uc-pf-empty">Loading your posts…</p>
         </div>
       </div>
-      <div role="tabpanel" id="uc-pf-panel-comments" aria-labelledby="uc-pf-tab-comments" data-pf-panel="comments" hidden>
-        <p class="uc-pf-empty">Comments aren’t part of UniCircle yet, so there’s nothing to show here.</p>
-      </div>
-      <div role="tabpanel" id="uc-pf-panel-documents" aria-labelledby="uc-pf-tab-documents" data-pf-panel="documents" hidden>
-        <p class="uc-pf-empty">Document sharing isn’t available yet. Share a link in a post for now.</p>
+      <div role="tabpanel" id="uc-pf-panel-saved" aria-labelledby="uc-pf-tab-saved" data-pf-panel="saved" hidden>
+        <p class="uc-pf-fine" style="margin:0 0 12px;">Only you see what you saved.</p>
+        <div data-pf-saved class="uc-sec-savedlist"><p class="uc-pf-empty">Loading saved items…</p></div>
       </div>
     </div>
 

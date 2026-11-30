@@ -151,3 +151,93 @@ module.exports = {
   DAY, GRID, MAX_GROUP, MAX_DOCS, iso, parse, snap, exists, isBlocked, hasReply,
   contactCheck, awardForClose, recount,
 };
+
+// ================================================================ social layer helpers (lane B1)
+// Used by uc_social.pb.js. Contract: docs/social/CONTRACT.md ("Hook behaviour").
+
+const MAX_TAGS = 10;
+const REPORT_HIDE_AT = 3;
+
+// "#Finance and #berlin_2026" -> ",finance,berlin_2026,"  (lower-case, unique, max 10, [a-z0-9_]{2,30}).
+// A tag must start the text or follow a character that is not a word char, "/" or "&" (skips URL fragments
+// and HTML entities). Longer runs than 30 chars are dropped, not cut.
+function extractTags(text) {
+  const out = [];
+  const re = /(^|[^A-Za-z0-9_&\/#])#([A-Za-z0-9_]+)/g;
+  let m;
+  const s = String(text || "");
+  while ((m = re.exec(s)) !== null && out.length < MAX_TAGS) {
+    const t = m[2].toLowerCase();
+    if (t.length >= 2 && t.length <= 30 && out.indexOf(t) < 0) out.push(t);
+  }
+  return out.length ? "," + out.join(",") + "," : "";
+}
+
+// A member's display name for notification text (never the email).
+function displayName(app, userId) {
+  try {
+    const u = app.findRecordById("users", userId);
+    const n = (u.getString("name") || "").trim();
+    return n ? n.slice(0, 60) : "A member";
+  } catch (_) { return "A member"; }
+}
+
+// Write one notification. Never to yourself, never across a block (either direction).
+// opts: {user, actor, kind, text, post, link, dedupe}. dedupe=true: skip when an unread notification
+// of the same kind from the same actor (and post) already exists. Never throws: a notification
+// must not break the action that caused it. Returns true when a row was written.
+function notify(app, opts) {
+  try {
+    const user = opts.user, actor = opts.actor || "";
+    if (!user || user === actor) return false;
+    if (actor && (isBlocked(app, user, actor) || isBlocked(app, actor, user))) return false;
+    if (opts.dedupe) {
+      const f = "user = {:u} && actor = {:a} && kind = {:k} && read = false" + (opts.post ? " && post = {:p}" : "");
+      if (exists(app, "notifications", f, { u: user, a: actor, k: opts.kind, p: opts.post || "" })) return false;
+    }
+    const col = app.findCollectionByNameOrId("notifications");
+    const n = new Record(col);
+    n.set("user", user);
+    if (actor) n.set("actor", actor);
+    n.set("kind", opts.kind);
+    n.set("text", String(opts.text || "").slice(0, 200));
+    if (opts.post) n.set("post", opts.post);
+    n.set("link", String(opts.link || "").slice(0, 200));
+    n.set("read", false);
+    app.save(n);
+    return true;
+  } catch (err) {
+    console.log("[notify] " + opts.kind + " failed: " + err);
+    return false;
+  }
+}
+
+// Recount posts.likes and posts.comments_count from the rows (not +1, so races heal).
+// comments_count counts visible (not hidden) comments only.
+function recountPost(app, postId) {
+  if (!postId) return;
+  let post;
+  try { post = app.findRecordById("posts", postId); } catch (_) { return; }   // post already deleted
+  const likes = app.countRecords("post_likes", $dbx.hashExp({ post: postId }));
+  const comments = app.countRecords("comments", $dbx.hashExp({ post: postId, hidden: false }));
+  if (post.getInt("likes") === likes && post.getInt("comments_count") === comments) return;
+  post.set("likes", likes);
+  post.set("comments_count", comments);
+  app.save(post);
+}
+
+// Number of DISTINCT reporters with an open report on one item (field = post | comment | job | target_user).
+function openReporters(app, field, id) {
+  const rows = app.findRecordsByFilter("reports", field + " = {:id} && (status = 'open' || status = '')", "", 1000, 0, { id: id });
+  const seen = {};
+  rows.forEach((r) => { seen[r.getString("reporter")] = true; });
+  return Object.keys(seen).length;
+}
+
+module.exports.MAX_TAGS = MAX_TAGS;
+module.exports.REPORT_HIDE_AT = REPORT_HIDE_AT;
+module.exports.extractTags = extractTags;
+module.exports.displayName = displayName;
+module.exports.notify = notify;
+module.exports.recountPost = recountPost;
+module.exports.openReporters = openReporters;

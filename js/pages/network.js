@@ -1,539 +1,406 @@
-/* UniCircle page module: #network — see js/pages/_shared.js for the contract.
+/* UniCircle page module: #network (see js/pages/_shared.js for the contract).
 
-   Directory of real members (PocketBase `users`, signed-in only) plus clearly
-   labelled SAMPLE profiles (fictional, read from components/network.html).
-   Conversational search → sector / city / mentor filters + free-text keywords.
-   Hash params honoured on load: q, city, mentor=1, sector, programme.
-   Emits: #map?city=…, #mentoring?q=…, #network?q=…, #pbl-hub?id=…            */
+   Directory of real members (`users`, members only) with cohort filters: programme,
+   graduation year, tutorial group (the oldest promise), city, role, mentor/tutor, free text.
+   Follow / unfollow via `follows`; tabs Directory · Followers · Following.
+   SAMPLE profiles (fictional, read from components/network.html) appear ONLY when the
+   API is offline, the viewer is signed out, or no other member exists; they are labelled.
+   Contact doors (contact_mode) are shown as text; the chat module enforces them.
+   Hash params: q, programme, year, group, city, role, help (mentor|tutor), tab, mine=1  */
 (function () {
   'use strict';
   window.UCPages = window.UCPages || {};
 
-  const MAX_SAMPLES_WHEN_REAL = 6;   // samples only shown while the real circle is small
-
-  // Sector vocabulary: a token matches when it starts with a stem (or equals a short one).
-  const SECTORS = {
-    finance: ['financ', 'bank', 'invest', 'quant', 'risk', 'trading', 'trader', 'equity', 'asset',
-      'fund', 'accounting', 'accountant', 'audit', 'fintech', 'treasury', 'crypto', 'cfo', 'controller', 'insurance'],
-    consulting: ['consult', 'strategy', 'strategist', 'advisory', 'advisor', 'adviser'],
-    technology: ['tech', 'software', 'engineer', 'developer', 'data', 'product', 'startup', 'digital', 'cto', 'cyber', 'cloud'],
-    marketing: ['marketing', 'marketer', 'brand', 'sales', 'communication', 'advertis', 'commercial'],
-    research: ['research', 'phd', 'academ', 'professor', 'lecturer', 'scientist', 'postdoc'],
-    public: ['policy', 'government', 'public', 'ngo', 'nonprofit', 'ministry', 'diplomat']
-  };
-  const SHORT_SECTOR = { ai: 'technology', ml: 'technology', it: 'technology', ma: 'finance', pe: 'finance', vc: 'finance' };
-  const SECTOR_LABEL = { finance: 'Finance', consulting: 'Consulting', technology: 'Technology & data',
-    marketing: 'Marketing & sales', research: 'Research & academia', public: 'Public sector & policy' };
-
-  const KNOWN_CITIES = ['Amsterdam', 'Berlin', 'London', 'Paris', 'Brussels', 'Frankfurt', 'Munich', 'Zurich',
-    'Geneva', 'Rotterdam', 'Utrecht', 'The Hague', 'Eindhoven', 'Luxembourg', 'Dublin', 'Madrid', 'Barcelona',
-    'Milan', 'Vienna', 'Copenhagen', 'Stockholm', 'Oslo', 'Lisbon', 'Warsaw', 'Prague', 'Antwerp', 'Cologne',
-    'Düsseldorf', 'Hamburg', 'New York', 'Singapore', 'Hong Kong', 'Dubai', 'Toronto', 'Shanghai', 'Tokyo'];
-
-  const STOP = new Set(('a an the and or of in at on to for from with who whom that which are is be been '
-    + 'alumni alumnus alumna graduates graduate grads people peers person folks someone anyone members member '
-    + 'find show me looking look search want need based near around working work works class classmates '
-    + 'open my our their some any all into about like by as currently now who\'s whos').split(/\s+/));
-
   const HUES = [275, 185, 235, 25, 45, 305, 145];
+  const FIELDS = 'id,collectionId,name,headline,location,degree,mentor,mentor_offer,tutor,tutor_subjects,role,'
+    + 'programme,grad_year,tutorial_group,avatar,cover,contact_mode,min_points,supporter';
+  const ROLE_LABEL = { alumnus: 'Alumnus', student: 'Student', staff: 'Staff' };
 
-  // ------------------------------------------------------------------ helpers
   const esc = (s) => window.UCP.esc(s);
-  const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
-  const titleCase = (s) => String(s || '').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
-  const cityOf = (loc) => {
-    const first = String(loc || '').split(/[,/·|(]/)[0].trim();
-    return first ? (first === first.toLowerCase() ? titleCase(first) : first) : '';
-  };
-  const programmeOf = (deg) => String(deg || '').replace(/\s*[’'`]\s*\d{2,4}\s*$/, '').replace(/\s*\(?(class of )?\d{4}\)?\s*$/i, '').trim();
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').trim();
+  const cityOf = (loc) => String(loc || '').split(/[,/·|(]/)[0].trim();
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((s) => s[0]).slice(0, 2).join('').toUpperCase();
   const hueOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
-  const tokens = (s) => norm(s).split(/[^a-z0-9&]+/).filter(Boolean);
-  const safeUrl = (u) => (window.UC && window.UC.safeUrl ? window.UC.safeUrl(u) : (/^https:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u) : ''));
-  
-  function sectorsOf(text) {
-    const out = new Set();
-    tokens(text).forEach((t) => {
-      if (SHORT_SECTOR[t]) out.add(SHORT_SECTOR[t]);
-      Object.keys(SECTORS).forEach((k) => { if (SECTORS[k].some((st) => t.startsWith(st))) out.add(k); });
-    });
-    return Array.from(out);
-  }
+  const validId = (id) => /^[a-z0-9]{1,32}$/i.test(String(id || ''));
 
-  // Door hint from the member's contact_mode (text only; the card is never hidden).
   function contactOf(u) {
     const m = String(u.contact_mode || '');
     if (m === 'points') return 'Asks for ' + Math.max(0, Math.min(10000, Math.round(Number(u.min_points) || 0))) + ' points';
     if (m === 'request') return 'Request first';
-    if (m === 'closed') return 'Not accepting';
+    if (m === 'closed') return 'Not accepting messages';
     return '';
   }
 
   function personFromUser(u) {
-    const avatar = u.avatar && u.collectionId && window.UC && window.UC.avatarUrl ? window.UC.avatarUrl(u, 100) : '';
-    const name = (u.name || '').trim() || 'UniCircle member';
+    const name = String(u.name || '').trim() || 'UniCircle member';
+    const UC = window.UC || {};
     return {
       id: u.id, sample: false, name,
-      headline: u.headline || '', degree: u.degree || '', location: u.location || '',
-      city: cityOf(u.location), programme: programmeOf(u.degree),
-      mentor: !!u.mentor, offer: u.mentor_offer || '', linkedin: safeUrl(u.linkedin_url),
-      contact: contactOf(u),
-      avatar, cover: u.cover && u.collectionId && window.UC && window.UC.coverUrl ? window.UC.coverUrl(u, 400, 100) : '',
-      hue: hueOf(name), sectors: sectorsOf((u.headline || '') + ' ' + (u.degree || ''))
+      headline: u.headline || '', location: u.location || '', city: cityOf(u.location),
+      programme: String(u.programme || '').trim(), year: Number(u.grad_year) || 0,
+      group: String(u.tutorial_group || '').trim(), role: String(u.role || '').toLowerCase(),
+      mentor: !!u.mentor, tutor: !!u.tutor, offer: u.mentor_offer || '', subjects: u.tutor_subjects || '',
+      degree: u.degree || '', contact: contactOf(u), closed: u.contact_mode === 'closed',
+      avatar: u.avatar && u.collectionId && UC.avatarUrl ? UC.avatarUrl(u, 100) : '',
+      hue: hueOf(name)
     };
   }
-
   function personFromSample(el) {
     const d = el.dataset;
     return {
-      id: d.id, sample: true, name: d.name || 'Sample person',
-      headline: d.headline || '', degree: d.degree || '', location: d.location || '',
-      city: cityOf(d.location), programme: programmeOf(d.degree),
-      mentor: d.mentor === '1', offer: d.offer || '', linkedin: '',
-      avatar: '', hue: Number(d.hue) || hueOf(d.name), sectors: sectorsOf((d.headline || '') + ' ' + (d.degree || ''))
+      id: d.id, sample: true, name: d.name || 'Sample person', headline: d.headline || '',
+      location: d.location || '', city: cityOf(d.location), programme: d.programme || '',
+      year: Number(d.year) || 0, group: d.group || '', role: d.role || 'alumnus',
+      mentor: d.mentor === '1', tutor: d.tutor === '1', offer: d.offer || '', subjects: '', degree: '',
+      contact: '', closed: false, avatar: '', hue: Number(d.hue) || hueOf(d.name)
     };
   }
 
-  // ---------------------------------------------------- natural-language parse
-  // "finance alumni in Berlin who mentor" → { sector:'finance', city:'Berlin', mentor:true, words:[] }
-  function parseQuery(raw, cityList, programmeList) {
-    const out = { sector: '', city: '', mentor: false, programme: '', words: [] };
-    let q = ' ' + norm(raw).replace(/["“”]/g, ' ') + ' ';
-    if (!q.trim()) return out;
-
-    // An exact programme name (e.g. from a programme link) → programme filter.
-    const exactProg = programmeList.find((p) => norm(p) === norm(raw).trim() || norm(p) === norm(programmeOf(raw)).trim());
-    if (exactProg) { out.programme = exactProg; return out; }
-
-    // Cities first (multi-word names like "New York" / "The Hague").
-    const cities = Array.from(new Set(cityList.concat(KNOWN_CITIES))).sort((a, b) => b.length - a.length);
-    for (const c of cities) {
-      const re = new RegExp('(^|[^a-z0-9])' + norm(c).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^a-z0-9])');
-      if (re.test(q)) { out.city = c; q = q.replace(re, '$1 '); break; }
-    }
-    if (/\bmentor\w*|\bmentee\w*/.test(q)) { out.mentor = true; q = q.replace(/\bmentor\w*|\bmentee\w*/g, ' '); }
-
-    const rest = [];
-    const words = q.split(/[^a-z0-9&]+/).filter(Boolean);
-    for (let i = 0; i < words.length; i++) {
-      const t = words[i];
-      // Unknown city via "in/from/based in <word>" when no known city matched.
-      if (!out.city && (t === 'in' || t === 'from' || t === 'near') && words[i + 1] && !STOP.has(words[i + 1])
-          && !sectorsOf(words[i + 1]).length) {
-        out.city = titleCase(words[i + 1]); i++; continue;
-      }
-      if (STOP.has(t) || t.length < 2) continue;
-      const sec = sectorsOf(t);
-      if (sec.length && !out.sector) { out.sector = sec[0]; continue; }
-      if (sec.length && sec.includes(out.sector)) continue;
-      rest.push(t);
-    }
-    out.words = rest;
-    return out;
-  }
-
-  // ------------------------------------------------------------------- render
-  function cardHtml(p, pending) {
-    const av = p.avatar
-      ? '<img class="uc-net-av" src="' + esc(p.avatar) + '" alt="" loading="lazy">'
-      : '<div class="uc-avatar-initials uc-net-av" aria-hidden="true" style="background:oklch(0.9 0.06 ' + p.hue + ');">' + esc(initials(p.name)) + '</div>';
-    const programme = p.degree
-      ? '<button type="button" class="uc-net-link uc-net-sub" data-act="programme" title="Find others from ' + esc(p.programme || p.degree) + '">' + esc(p.degree) + '</button>'
-      : '<span class="uc-net-sub">Programme not set</span>';
-    const city = p.city
-      ? '<button type="button" class="uc-net-link" data-act="city" aria-label="See ' + esc(p.city) + ' on the map"><span class="iconify" data-icon="ph:map-pin-bold" aria-hidden="true"></span> ' + esc(p.city) + '</button>'
-      : '';
-    return '<article class="uc-card uc-net-card" data-id="' + esc(p.id) + '" data-name="' + esc(p.name) + '"'
-      + ' data-degree="' + esc(p.degree) + '" data-city="' + esc(p.city) + '" data-mentor="' + (p.mentor ? '1' : '0') + '"'
-      + ' data-sector="' + esc(p.sectors.join(' ')) + '"' + (p.sample ? ' data-sample="1"' : '') + '>'
-      + (p.sample ? '<span class="uc-net-badge" title="Fictional sample profile, not a member">Sample</span>' : '')
-      + '<div class="uc-net-cover' + (p.cover ? '' : ' is-empty') + '" style="--h:' + p.hue + ';" aria-hidden="true">'
-      + (p.cover ? '<img src="' + esc(p.cover) + '" alt="" loading="lazy">' : '') + '</div>'
-      + '<div class="uc-net-top">' + av + '<div style="min-width:0;">'
-      + '<button type="button" class="uc-net-name" data-act="view">' + esc(p.name) + '</button>'
-      + programme + '</div></div>'
-      + '<p class="uc-net-headline">' + (p.headline ? esc(p.headline) : '<span style="color:var(--uc-muted);">No headline yet</span>') + '</p>'
-      + '<div class="uc-net-meta">' + city
-      + (p.mentor ? '<span class="uc-tag" style="margin:0;">Open to mentoring</span>' : '') + '</div>'
-      + '<div class="uc-net-actions">'
-      + '<button type="button" class="' + (pending ? 'uc-pill-ghost' : 'uc-pill-ink') + '" data-act="connect" aria-pressed="' + (pending ? 'true' : 'false') + '">'
-      + (pending ? 'Pending' : 'Connect') + '</button>'
-      + '<button type="button" class="uc-pill-ghost" data-act="message" aria-label="Message ' + esc(p.name) + '">Message</button>'
-      + (p.sample ? '' : '<button type="button" class="uc-pill-ghost" data-uc-collab data-uc-peer="' + esc(p.id) + '" data-name="' + esc(p.name) + '">Collaborate</button>')
-      + '</div>'
-      + (p.contact ? '<p class="uc-net-door" style="margin:8px 0 0;font-size:12px;color:var(--uc-muted);"><span class="iconify" data-icon="ph:lock-simple-bold" aria-hidden="true"></span> ' + esc(p.contact) + '</p>' : '')
-      + '<div class="uc-net-more">'
-      + '<button type="button" class="uc-net-link" data-act="view">View profile</button>'
-      + '<button type="button" class="uc-net-link" data-act="invite">Invite to a case</button></div>'
-      + '</article>';
-  }
-
-  // ------------------------------------------------------------- case list
-  // The Case Hub keeps its cases inside js/pages/pbl-hub.js (not exposed), so we
-  // mirror the sample set by slug here. If that module ever publishes a list as
-  // window.UCCases = [{slug, title, sample}], it is used instead.
-  const CASES_MIRROR = [
-    ['hedging-through-a-rate-shock', 'Hedging an equity portfolio through a sudden rate shock'],
-    ['startup-valuation-under-inflation', 'Valuing an early-stage software company when costs inflate'],
-    ['churn-with-little-data', 'Predicting churn for a small platform with patchy data'],
-    ['reusable-packaging-pilot', 'Designing a reusable-packaging pilot that gives a clear answer'],
-    ['choosing-a-second-market', 'Which second market should a B2B software start-up enter?']
-  ];
-  function loadCases() {
-    const ext = Array.isArray(window.UCCases) ? window.UCCases.filter((c) => c && c.slug && c.title) : [];
-    if (ext.length) return ext.map((c) => ({ slug: String(c.slug), title: String(c.title), sample: !!c.sample }));
-    return CASES_MIRROR.map((c) => ({ slug: c[0], title: c[1], sample: true }));
-  }
-
-  // --------------------------------------------------------------- the page
   window.UCPages['network'] = function (root) {
     const UCP = window.UCP;
     const $ = (s) => root.querySelector(s);
     const grid = $('[data-net-grid]');
     if (!grid) return;
-    const bandCanvas = $('[data-net-band]');
-    if (bandCanvas && window.UCConstellation) window.UCConstellation.mount(bandCanvas, { count: 60 });
-    const sampleGrid = $('[data-net-sample-grid]');
-    const form = $('[data-net-form]');
-    const qInput = $('[data-net-q]');
-    const sel = {
-      sector: $('[data-net-f="sector"]'), city: $('[data-net-f="city"]'),
-      programme: $('[data-net-f="programme"]'), mentor: $('[data-net-f="mentor"]')
+    const band = $('[data-net-band]');
+    if (band && window.UCConstellation) window.UCConstellation.mount(band, { count: 60 });
+
+    const F = {
+      q: $('[data-net-q]'), programme: $('[data-net-f="programme"]'), year: $('[data-net-f="year"]'),
+      group: $('[data-net-f="group"]'), city: $('[data-net-f="city"]'), role: $('[data-net-f="role"]'),
+      help: $('[data-net-f="help"]')
     };
+    const mineBtn = $('[data-net-mine]');
+    const mineHint = $('[data-net-mine-hint]');
     const countEl = $('[data-net-count]');
     const noticeEl = $('[data-net-notice]');
     const emptyEl = $('[data-net-empty]');
-    const understoodEl = $('[data-net-understood]');
+    const emptyT = $('[data-net-empty-t]');
     const sampleHead = $('[data-net-sample-head]');
+    const tabs = Array.from(root.querySelectorAll('[data-net-tab]'));
+    const filtersBox = $('[data-net-filterbox]');
 
-    // Samples: read the fictional cards from the partial, then drop the source block.
     const srcBox = $('[data-net-samples]');
     const samples = srcBox ? Array.from(srcBox.querySelectorAll('[data-sample]')).map(personFromSample) : [];
     if (srcBox) srcBox.remove();
 
-    let real = [];
-    let words = [];               // free-text keywords left over after parsing
-    const me = UCP.user();
-    const pendingMap = () => UCP.store('net_connect') || {};
+    const meRec = () => UCP.user();
+    let members = [];            // real people (not me)
+    let useSamples = true;       // only while offline / signed out / no other member
+    let following = new Map();   // userId -> follows row id
+    let followers = new Set();   // userIds who follow me
+    let followsLoaded = false;
+    let tab = 'all';
+    let busy = new Set();
 
-    const visiblePool = () => real.concat(real.length < MAX_SAMPLES_WHEN_REAL ? samples : []);
-    const byId = (id) => real.concat(samples).find((p) => p.id === id);
+    const pool = () => (useSamples ? samples : members);
+    const byId = (id) => members.concat(samples).find((p) => p.id === id);
+    const myGroup = () => String((meRec() && meRec().tutorial_group) || '').trim();
 
-    // Populate city / programme selects from the people we have.
-    function fillOptions() {
-      const pool = visiblePool();
-      const keep = { city: sel.city.value, programme: sel.programme.value };
-      const cities = Array.from(new Set(pool.map((p) => p.city).filter(Boolean))).sort();
-      const progs = Array.from(new Set(pool.map((p) => p.programme).filter(Boolean))).sort();
-      if (keep.city && !cities.includes(keep.city)) cities.push(keep.city);
-      if (keep.programme && !progs.includes(keep.programme)) progs.push(keep.programme);
-      sel.city.innerHTML = '<option value="">All cities</option>' + cities.map((c) => '<option>' + esc(c) + '</option>').join('');
-      sel.programme.innerHTML = '<option value="">All programmes</option>' + progs.map((c) => '<option>' + esc(c) + '</option>').join('');
-      sel.city.value = keep.city; sel.programme.value = keep.programme;
+    function notice(msg) { noticeEl.hidden = !msg; noticeEl.textContent = msg || ''; }
+
+    function setOptions(el, values, allLabel, fmt) {
+      const keep = el.value;
+      const vals = Array.from(new Set(values.filter(Boolean).map(String)));
+      if (keep && !vals.includes(keep)) vals.push(keep);
+      vals.sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(b) - Number(a) : a.localeCompare(b)));
+      el.innerHTML = '<option value="">' + esc(allLabel) + '</option>'
+        + vals.map((v) => '<option value="' + esc(v) + '">' + esc(fmt ? fmt(v) : v) + '</option>').join('');
+      el.value = keep;
     }
-    function setSelect(el, v) {
-      if (v && !Array.from(el.options).some((o) => o.value === v)) {
-        const o = document.createElement('option'); o.textContent = v; o.value = v; el.appendChild(o);
-      }
-      el.value = v || '';
+    function fillOptions() {
+      const p = pool();
+      setOptions(F.programme, p.map((x) => x.programme), 'All programmes');
+      setOptions(F.year, p.map((x) => x.year ? String(x.year) : ''), 'All years', (v) => 'Class of ' + v);
+      setOptions(F.group, p.map((x) => x.group).concat(myGroup()), 'All tutorial groups');
+      setOptions(F.city, p.map((x) => x.city), 'All cities');
     }
 
     function matches(p) {
-      const f = { sector: sel.sector.value, city: sel.city.value, programme: sel.programme.value, mentor: sel.mentor.value === '1' };
-      if (f.sector && !p.sectors.includes(f.sector)) return false;
-      if (f.city && norm(p.city) !== norm(f.city) && !norm(p.location).includes(norm(f.city))) return false;
-      if (f.programme && !norm(p.degree).includes(norm(f.programme))) return false;
-      if (f.mentor && !p.mentor) return false;
+      if (tab === 'following' && !following.has(p.id)) return false;
+      if (tab === 'followers' && !followers.has(p.id)) return false;
+      if (F.programme.value && norm(p.programme) !== norm(F.programme.value)) return false;
+      if (F.year.value && String(p.year) !== F.year.value) return false;
+      if (F.group.value && norm(p.group) !== norm(F.group.value)) return false;
+      if (F.city.value && norm(p.city) !== norm(F.city.value)) return false;
+      if (F.role.value && p.role !== F.role.value) return false;
+      if (F.help.value === 'mentor' && !p.mentor) return false;
+      if (F.help.value === 'tutor' && !p.tutor) return false;
+      const words = norm(F.q.value).split(/\s+/).filter(Boolean);
       if (words.length) {
-        const hay = norm([p.name, p.headline, p.degree, p.location, p.offer].join(' '));
+        const hay = norm([p.name, p.headline, p.programme, p.location, p.offer, p.subjects, p.group, p.year || '', p.degree].join(' '));
         if (!words.every((w) => hay.includes(w))) return false;
       }
       return true;
     }
+    const filtersActive = () => !!(F.q.value.trim() || F.programme.value || F.year.value || F.group.value || F.city.value || F.role.value || F.help.value);
 
-    function filtersActive() {
-      return !!(sel.sector.value || sel.city.value || sel.programme.value || sel.mentor.value || words.length);
-    }
+    function chip(text, cls) { return '<span class="uc-sec-chip' + (cls ? ' ' + cls : '') + '">' + text + '</span>'; }
 
-    function syncHash() {
-      const p = new URLSearchParams();
-      const q = qInput.value.trim();
-      if (q) p.set('q', q);
-      if (sel.city.value) p.set('city', sel.city.value);
-      if (sel.mentor.value === '1') p.set('mentor', '1');
-      if (sel.sector.value) p.set('sector', sel.sector.value);
-      if (sel.programme.value) p.set('programme', sel.programme.value);
-      const qs = p.toString();
-      try { history.replaceState(null, '', '#network' + (qs ? '?' + qs : '')); } catch (e) { /* ignore */ }
+    function cardHtml(p) {
+      const av = p.avatar
+        ? '<img class="uc-net-av" src="' + esc(p.avatar) + '" alt="" loading="lazy">'
+        : '<div class="uc-avatar-initials uc-net-av" aria-hidden="true" style="background:oklch(0.9 0.06 ' + p.hue + ');">' + esc(initials(p.name)) + '</div>';
+      const same = !p.sample && p.group && norm(p.group) === norm(myGroup());
+      const cohort = [];
+      if (p.programme) cohort.push(chip(esc(p.programme)));
+      if (p.year) cohort.push(chip('Class of ' + esc(p.year)));
+      if (p.group) cohort.push(chip('Tutorial ' + esc(p.group), same ? 'is-same' : ''));
+      if (ROLE_LABEL[p.role]) cohort.push(chip(ROLE_LABEL[p.role]));
+      if (p.mentor) cohort.push(chip('Mentor', 'is-offer'));
+      if (p.tutor) cohort.push(chip('Tutor' + (p.subjects ? ': ' + esc(p.subjects) : ''), 'is-offer'));
+      const isF = following.has(p.id);
+      const followsMe = followers.has(p.id);
+      const nameEl = p.sample
+        ? '<button type="button" class="uc-net-name" data-act="view">' + esc(p.name) + '</button>'
+        : '<a class="uc-net-name" href="#profile?id=' + encodeURIComponent(p.id) + '">' + esc(p.name) + '</a>';
+      return '<article class="uc-card uc-net-card" data-id="' + esc(p.id) + '"' + (p.sample ? ' data-sample="1"' : '') + '>'
+        + (p.sample ? '<span class="uc-net-badge" title="Fictional sample profile, not a member">Sample</span>' : '')
+        + '<div class="uc-net-top">' + av + '<div style="min-width:0;">' + nameEl
+        + '<span class="uc-net-sub">' + (p.city ? esc(p.city) : 'City not set') + (followsMe ? ' · follows you' : '') + '</span></div></div>'
+        + '<p class="uc-net-headline">' + (p.headline ? esc(p.headline) : '<span style="color:var(--uc-muted);">No headline yet</span>') + '</p>'
+        + '<div class="uc-sec-chips">' + (cohort.join('') || chip('Cohort not set', 'is-muted')) + '</div>'
+        + '<div class="uc-net-actions">'
+        + '<button type="button" class="' + (isF ? 'uc-pill-ghost' : 'uc-pill-ink') + '" data-act="follow" aria-pressed="' + isF + '">' + (isF ? 'Following' : 'Follow') + '</button>'
+        + '<button type="button" class="uc-pill-ghost" data-act="message" aria-label="Message ' + esc(p.name) + '"' + (p.closed ? ' disabled title="Not accepting messages"' : '') + '>Message</button>'
+        + (p.sample ? '' : '<button type="button" class="uc-pill-ghost" data-uc-collab data-uc-peer="' + esc(p.id) + '" data-name="' + esc(p.name) + '">Collaborate</button>')
+        + '</div>'
+        + (p.contact ? '<p class="uc-net-door"><span class="iconify" data-icon="ph:lock-simple-bold" aria-hidden="true"></span> ' + esc(p.contact) + '</p>' : '')
+        + '<div class="uc-net-more">'
+        + (p.sample ? '<button type="button" class="uc-net-link" data-act="view">View sample</button>'
+          : '<a class="uc-net-link" href="#profile?id=' + encodeURIComponent(p.id) + '">View profile</a>')
+        + (p.city ? '<a class="uc-net-link" href="#map?city=' + encodeURIComponent(p.city) + '">See on map</a>' : '')
+        + (p.sample ? '' : '<button type="button" class="uc-net-link" data-act="invite">Invite to a case</button>')
+        + '</div></article>';
     }
 
     function render() {
       if (!grid.isConnected) return;
-      const pend = pendingMap();
-      const showSamples = real.length < MAX_SAMPLES_WHEN_REAL;
-      const r = real.filter(matches);
-      const s = showSamples ? samples.filter(matches) : [];
-      grid.innerHTML = r.map((p) => cardHtml(p, !!pend[p.id])).join('');
-      grid.hidden = !r.length;
-      sampleGrid.innerHTML = s.map((p) => cardHtml(p, false)).join('');
-      sampleHead.hidden = !s.length;
-      emptyEl.hidden = !!(r.length || s.length);
+      const list = pool().filter(matches);
+      grid.innerHTML = list.map(cardHtml).join('');
+      grid.hidden = !list.length;
+      sampleHead.hidden = !(useSamples && list.length);
+      emptyEl.hidden = !!list.length;
+      if (!list.length) {
+        emptyT.textContent = tab === 'following' ? (following.size ? 'No one you follow matches these filters.' : 'You don’t follow anyone yet.')
+          : tab === 'followers' ? (followers.size ? 'No follower matches these filters.' : 'No followers yet. Post something or say hello to a classmate.')
+          : 'No one matches those filters yet.';
+      }
       root.querySelectorAll('[data-net-clear]').forEach((b) => { if (!b.closest('[data-net-empty]')) b.hidden = !filtersActive(); });
-
-      const total = real.length + (showSamples ? samples.length : 0);
-      let txt = 'Showing ' + (r.length + s.length) + ' of ' + total;
-      if (real.length) txt += ' · ' + r.length + ' member' + (r.length === 1 ? '' : 's');
-      if (showSamples) txt += ' · ' + s.length + ' sample' + (s.length === 1 ? '' : 's');
-      countEl.textContent = txt;
+      const total = pool().length;
+      countEl.textContent = 'Showing ' + list.length + ' of ' + total + (useSamples ? ' sample profiles' : (total === 1 ? ' member' : ' members'));
+      const g = myGroup();
+      const on = !!g && norm(F.group.value) === norm(g);
+      mineBtn.setAttribute('aria-pressed', String(on));
+      mineBtn.classList.toggle('is-on', on);
+      mineHint.hidden = !!g || !meRec();
+      tabs.forEach((t) => {
+        const sel = t.dataset.netTab === tab;
+        t.setAttribute('aria-selected', String(sel)); t.tabIndex = sel ? 0 : -1;
+        const n = t.querySelector('[data-n]');
+        if (n) n.textContent = t.dataset.netTab === 'following' ? (followsLoaded ? following.size : '–')
+          : t.dataset.netTab === 'followers' ? (followsLoaded ? followers.size : '–') : members.length;
+      });
       renderCities();
       if (window.Iconify) window.Iconify.scan(root);
     }
 
-    function explain(parsed) {
-      const bits = [];
-      if (parsed.sector) bits.push('Sector: ' + SECTOR_LABEL[parsed.sector]);
-      if (parsed.city) bits.push('City: ' + parsed.city);
-      if (parsed.programme) bits.push('Programme: ' + parsed.programme);
-      if (parsed.mentor) bits.push('Open to mentoring');
-      if (parsed.words.length) bits.push('Keywords: ' + parsed.words.join(', '));
-      understoodEl.hidden = !bits.length;
-      understoodEl.innerHTML = bits.length ? '<strong>Understood as</strong> ' + bits.map(esc).join(' · ') : '';
-    }
-
-    function runSearch(text) {
-      const pool = real.concat(samples);
-      const parsed = parseQuery(text, pool.map((p) => p.city).filter(Boolean), pool.map((p) => p.programme).filter(Boolean));
-      sel.sector.value = parsed.sector;
-      setSelect(sel.city, parsed.city);
-      setSelect(sel.programme, parsed.programme);
-      sel.mentor.value = parsed.mentor ? '1' : '';
-      words = parsed.words;
-      explain(parsed);
-      render();
-      syncHash();
-    }
-
-    function clearAll() {
-      qInput.value = ''; words = [];
-      Object.values(sel).forEach((s) => { s.value = ''; });
-      understoodEl.hidden = true;
-      render(); syncHash();
-      qInput.focus();
-    }
-
-    // City chapters: counts of real members' locations; else sample cities (labelled).
     function renderCities() {
       const box = $('[data-net-cities]');
       const note = $('[data-net-cities-note]');
       if (!box) return;
-      const fromReal = real.some((p) => p.city);
-      const src = fromReal ? real : samples;
       const counts = {};
-      src.forEach((p) => { if (p.city) counts[p.city] = (counts[p.city] || 0) + 1; });
+      pool().forEach((p) => { if (p.city) counts[p.city] = (counts[p.city] || 0) + 1; });
       const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b)).slice(0, 6);
-      note.textContent = fromReal ? 'From members’ profile locations' : 'Sample — from the illustrative profiles below';
-      if (!top.length) { box.innerHTML = '<div class="uc-empty-orbit" style="--uc-node-h:275;grid-column:1/-1;padding:18px 8px;"><div class="uc-empty-nodes" aria-hidden="true"><i></i><u></u><i></i></div><p style="margin:0;font-size:13px;">No locations yet — add yours in your profile.</p><a class="uc-pill-ink uc-pill-sm" href="#profile">Add my city <span class="uc-nudge" aria-hidden="true">→</span></a></div>'; return; }
-      const active = norm(sel.city.value);
+      note.textContent = useSamples ? 'Sample: from the illustrative profiles' : 'From members’ profile locations (city level)';
+      if (!top.length) {
+        box.innerHTML = '<div class="uc-empty-orbit" style="--uc-node-h:275;grid-column:1/-1;padding:18px 8px;"><div class="uc-empty-nodes" aria-hidden="true"><i></i><u></u><i></i></div>'
+          + '<p style="margin:0;font-size:13px;">No locations yet. Add yours in your profile.</p><a class="uc-pill-ink uc-pill-sm" href="#profile">Add my city</a></div>';
+        return;
+      }
       box.innerHTML = top.map((c) => {
-        const n = counts[c];
-        return '<div class="uc-net-city' + (active === norm(c) ? ' is-active' : '') + '">'
-          + (fromReal ? '' : '<span class="uc-net-badge">Sample</span>')
+        const n = counts[c]; const act = norm(F.city.value) === norm(c);
+        return '<div class="uc-net-city' + (act ? ' is-active' : '') + '">' + (useSamples ? '<span class="uc-net-badge">Sample</span>' : '')
           + '<div class="uc-net-city-n uc-serif">' + esc(c) + '</div>'
-          + '<div class="uc-net-city-c">' + n + ' ' + (fromReal ? (n === 1 ? 'member' : 'members') : (n === 1 ? 'sample profile' : 'sample profiles')) + '</div>'
-          + '<div class="uc-net-city-a">'
-          + '<button type="button" class="uc-pill-ink uc-pill-sm" data-city-filter="' + esc(c) + '" aria-pressed="' + (active === norm(c)) + '">Show people</button>'
-          + '<button type="button" class="uc-pill-ghost uc-pill-sm" data-city-map="' + esc(c) + '">See on map</button>'
-          + '</div></div>';
+          + '<div class="uc-net-city-c">' + n + ' ' + (useSamples ? 'sample profile' : 'member') + (n === 1 ? '' : 's') + '</div>'
+          + '<div class="uc-net-city-a"><button type="button" class="uc-pill-ink uc-pill-sm" data-city-filter="' + esc(c) + '" aria-pressed="' + act + '">Show people</button>'
+          + '<a class="uc-pill-ghost uc-pill-sm" href="#map?city=' + encodeURIComponent(c) + '">See on map</a></div></div>';
       }).join('');
     }
 
-    // ------------------------------------------------------------ actions
-    function signInGate() {
-      if (window.UC && window.UC.openAuth) window.UC.openAuth('signin');
-      UCP.toast('Sign in to message members.', 'warn');
+    function syncHash() {
+      const p = new URLSearchParams();
+      if (F.q.value.trim()) p.set('q', F.q.value.trim());
+      ['programme', 'year', 'group', 'city', 'role', 'help'].forEach((k) => { if (F[k].value) p.set(k, F[k].value); });
+      if (tab !== 'all') p.set('tab', tab);
+      try { history.replaceState(null, '', '#network' + (p.toString() ? '?' + p : '')); } catch (e) { /* ignore */ }
     }
-    function sampleNote(what) {
-      UCP.toast('This is a fictional sample profile — there’s no one to ' + what + '. Real members appear when you’re signed in and the network is online.', 'warn');
+    function setSel(el, v) {
+      if (!v) { el.value = ''; return; }
+      if (!Array.from(el.options).some((o) => o.value === v)) { const o = document.createElement('option'); o.value = v; o.textContent = v; el.appendChild(o); }
+      el.value = v;
+    }
+    function applyParams() {
+      const ps = (UCP.params && UCP.params()) || new URLSearchParams();
+      F.q.value = ps.get('q') || '';
+      ['programme', 'year', 'group', 'city', 'role', 'help'].forEach((k) => setSel(F[k], ps.get(k) || ''));
+      if (ps.get('mentor') === '1') F.help.value = 'mentor';
+      if (ps.get('mine') === '1' && myGroup()) setSel(F.group, myGroup());
+      const t = ps.get('tab'); tab = t === 'following' || t === 'followers' ? t : 'all';
+    }
+    function clearAll() {
+      F.q.value = ''; ['programme', 'year', 'group', 'city', 'role', 'help'].forEach((k) => { F[k].value = ''; });
+      render(); syncHash(); F.q.focus();
     }
 
+    // ------------------------------------------------------------ actions
+    function signIn(msg) { if (window.UC && window.UC.openAuth) window.UC.openAuth('signin'); UCP.toast(msg || 'Sign in first.', 'warn'); }
+    function sampleNote(what) { UCP.toast('This is a fictional sample profile, there is no one to ' + what + '.', 'warn'); }
+
+    async function toggleFollow(p, btn) {
+      if (p.sample) return sampleNote('follow');
+      const me = meRec(); if (!me) return signIn('Sign in to follow members.');
+      if (busy.has(p.id)) return;
+      busy.add(p.id); if (btn) btn.disabled = true;
+      try {
+        if (following.has(p.id)) {
+          await UCP.api('DELETE', '/api/collections/follows/records/' + encodeURIComponent(following.get(p.id)));
+          following.delete(p.id);
+          UCP.toast('You no longer follow ' + esc(p.name) + '.');
+        } else {
+          const r = await UCP.api('POST', '/api/collections/follows/records', { follower: me.id, following: p.id });
+          following.set(p.id, r.id);
+          UCP.toast('You follow ' + esc(p.name) + '. Their posts show up in your feed.');
+        }
+      } catch (e) {
+        UCP.toast(e && e.status === 400 ? 'Could not follow this member (blocked or already following).' : 'Could not update follow right now.', 'warn');
+        await loadFollows();
+      }
+      busy.delete(p.id); render();
+    }
     function message(p) {
       if (p.sample) return sampleNote('message');
-      if (!UCP.user()) return signInGate();
+      if (!meRec()) return signIn('Sign in to message members.');
       if (window.UC && window.UC.openChat) window.UC.openChat(p.id);
     }
-
-    function toggleConnect(p, btn) {
-      if (p.sample) return sampleNote('connect with');
-      const m = pendingMap();
-      if (m[p.id]) {
-        delete m[p.id];
-        UCP.toast('Removed ' + esc(p.name) + ' from your connect list.');
-      } else {
-        m[p.id] = Date.now();
-        UCP.toast('Saved ' + esc(p.name) + ' to your connect list (on this device only — no request is sent). Message them to reach out.');
-      }
-      UCP.store('net_connect', m);
-      if (btn) {
-        const on = !!m[p.id];
-        btn.textContent = on ? 'Pending' : 'Connect';
-        btn.className = on ? 'uc-pill-ghost' : 'uc-pill-ink';
-        btn.setAttribute('aria-pressed', String(on));
-      }
-    }
-
-    function viewProfile(p) {
-      const av = p.avatar
-        ? '<img class="uc-net-av" src="' + esc(p.avatar) + '" alt="">'
-        : '<div class="uc-avatar-initials uc-net-av" aria-hidden="true" style="background:oklch(0.9 0.06 ' + p.hue + ');">' + esc(initials(p.name)) + '</div>';
-      const row = (k, v) => '<div class="uc-net-dl-r"><dt>' + k + '</dt><dd>' + v + '</dd></div>';
-      const body = '<div class="uc-net-dlg">'
-        + '<div class="uc-net-top">' + av + '<div><div style="font-size:17px;font-weight:700;color:var(--uc-ink);">' + esc(p.name)
-        + (p.sample ? ' <span class="uc-net-badge" style="position:static;">Sample</span>' : '') + '</div>'
-        + '<div style="font-size:13px;color:var(--uc-ink-2);">' + (p.headline ? esc(p.headline) : 'No headline yet') + '</div></div></div>'
-        + '<dl class="uc-net-dl">'
-        + row('Programme', p.degree ? esc(p.degree) : '—')
-        + row('City', p.location ? esc(p.location) : '—')
-        + row('Mentoring', p.mentor ? ('Open to mentoring' + (p.offer ? ' — ' + esc(p.offer) : '')) : 'Not offering mentoring')
-        + (p.linkedin ? row('LinkedIn', '<a href="' + esc(p.linkedin) + '" target="_blank" rel="noopener noreferrer">View LinkedIn profile ↗</a>') : '')
-        + '</dl>'
-        + (p.sample ? '<p style="margin:12px 0 0;font-size:12px;color:var(--uc-muted);">Fictional sample profile used to illustrate the directory. Not a member.</p>' : '')
-        + '</div>';
-      const actions = [{ label: 'Message', primary: true, onClick: (close) => { close(); message(p); } }];
-      if (p.city) actions.push({ label: 'See on map', onClick: (close) => { close(); UCP.go('map', { city: p.city }); } });
-      if (p.mentor) actions.push({ label: 'Request mentoring', onClick: (close) => { close(); UCP.go('mentoring', { q: p.name }); } });
-      actions.push({ label: 'Close' });
-      UCP.dialog({ title: p.name, body, actions });
-    }
-
-    function invite(p) {
-      const cases = loadCases();
-      const mark = 'uc-net-inv-' + Date.now();
-      const first = p.name.split(/\s+/)[0];
-      const body = '<div id="' + mark + '">'
-        + '<p style="margin:0 0 12px;">' + (p.sample
-          ? 'This is a fictional sample profile, so there is no one to invite. You can still open a case:'
-          : 'Invite ' + esc(first) + ' to think along on a case. Open it, or draft a message with the case link — you press Send yourself.')
-        + '</p><ul class="uc-net-cases">'
-        + cases.map((c) => '<li><span class="uc-net-case-t">' + esc(c.title)
-          + (c.sample ? ' <span class="uc-net-badge" style="position:static;">Sample case</span>' : '') + '</span><span class="uc-net-case-a">'
-          + '<button type="button" class="uc-pill-ghost uc-pill-sm" data-case-open="' + esc(c.slug) + '">Open case</button>'
-          + (p.sample ? '' : '<button type="button" class="uc-pill-ink uc-pill-sm" data-case-send="' + esc(c.slug) + '">Draft in chat</button>')
-          + '</span></li>').join('')
-        + '</ul></div>';
-      const close = UCP.dialog({ title: 'Invite to a case', body, actions: [{ label: 'Close' }] });
-      const host = document.getElementById(mark);
-      if (!host) return;
-      host.addEventListener('click', (e) => {
-        const open = e.target.closest('[data-case-open]');
-        const send = e.target.closest('[data-case-send]');
-        if (open) { close(); UCP.go('pbl-hub', { id: open.dataset.caseOpen }); }
-        if (send) {
-          const c = cases.find((x) => x.slug === send.dataset.caseSend);
-          close();
-          if (!UCP.user()) return signInGate();
-          const link = location.origin + location.pathname + '#pbl-hub?id=' + encodeURIComponent(c.slug);
-          message(p);
-          draftInChat(p.id, 'Hi ' + first + ', I thought of you for this case on UniCircle: "' + c.title + '" — ' + link);
-        }
+    function viewSample(p) {
+      UCP.dialog({
+        title: p.name,
+        body: '<p style="margin:0 0 8px;"><span class="uc-net-badge" style="position:static;">Sample</span> ' + esc(p.headline) + '</p>'
+          + '<p style="margin:0 0 8px;font-size:13px;">' + esc([p.programme, p.year ? 'Class of ' + p.year : '', p.group ? 'Tutorial ' + p.group : '', p.city].filter(Boolean).join(' · ')) + '</p>'
+          + '<p style="margin:0;font-size:12px;color:var(--uc-muted);">Fictional sample profile that shows how the directory works. Not a member.</p>',
+        actions: [{ label: 'Close', primary: true }]
       });
     }
-
-    // Pre-fill the chat composer once the drawer has selected the peer (user still presses Send).
+    async function invite(p) {
+      if (!meRec()) return signIn();
+      let cases = [];
+      try {
+        const r = await UCP.api('GET', '/api/collections/posts/records?perPage=20&sort=-created&filter=' + encodeURIComponent('kind="case"') + '&fields=id,title,text');
+        cases = r.items || [];
+      } catch (e) { /* show empty */ }
+      const first = p.name.split(/\s+/)[0];
+      const mark = 'uc-net-inv-' + Date.now();
+      const body = '<div id="' + mark + '">' + (cases.length
+        ? '<p style="margin:0 0 12px;">Invite ' + esc(first) + ' to think along on a case. “Draft in chat” opens your chat with the link; you press Send.</p><ul class="uc-net-cases">'
+          + cases.map((c) => '<li><span class="uc-net-case-t">' + esc(c.title || String(c.text || '').slice(0, 80)) + '</span><span class="uc-net-case-a">'
+            + '<a class="uc-pill-ghost uc-pill-sm" href="#pbl-hub?id=' + encodeURIComponent(c.id) + '">Open case</a>'
+            + '<button type="button" class="uc-pill-ink uc-pill-sm" data-case-send="' + esc(c.id) + '">Draft in chat</button></span></li>').join('') + '</ul>'
+        : '<p style="margin:0;">No open cases yet. <a href="#pbl-hub?new=1">Post the first case</a>.</p>') + '</div>';
+      const close = UCP.dialog({ title: 'Invite to a case', body, actions: [{ label: 'Close' }] });
+      const host = document.getElementById(mark);
+      if (host) host.addEventListener('click', (e) => {
+        if (e.target.closest('a')) { close(); return; }
+        const b = e.target.closest('[data-case-send]'); if (!b) return;
+        const c = cases.find((x) => x.id === b.dataset.caseSend); close();
+        message(p);
+        draftInChat(p.id, 'Hi ' + first + ', I thought of you for this case on UniCircle: "' + (c.title || 'a case') + '" ' + location.origin + location.pathname + '#pbl-hub?id=' + encodeURIComponent(c.id));
+      });
+    }
     function draftInChat(peerId, text) {
       let tries = 0;
       const t = setInterval(() => {
         tries++;
-        const formEl = document.getElementById('uc-msg-form');
         const inp = document.getElementById('uc-msg-input');
-        const peer = window.UC && window.UC.state && window.UC.state.chatPeer;
-        if (formEl && !formEl.hidden && inp && peer && peer.id === peerId) {
-          clearInterval(t);
-          if (!inp.value.trim()) inp.value = text;
-          inp.focus();
-          UCP.toast('Case link drafted in chat — press Send when you’re ready.');
-        } else if (tries > 30) clearInterval(t);
+        const form = document.getElementById('uc-msg-form');
+        if (inp && form && !form.hidden && inp.offsetParent) { clearInterval(t); if (!inp.value.trim()) inp.value = text; inp.focus(); UCP.toast('Case link drafted in chat. Press Send when you are ready.'); }
+        else if (tries > 30) clearInterval(t);
       }, 150);
     }
 
     // ---------------------------------------------------------------- wiring
-    function onCardClick(e) {
-      const b = e.target.closest('[data-act]');
-      if (!b) return;
-      const card = b.closest('.uc-net-card');
-      const p = card && byId(card.dataset.id);
-      if (!p) return;
-      const act = b.dataset.act;
-      if (act === 'message') message(p);
-      else if (act === 'connect') toggleConnect(p, b);
-      else if (act === 'view') viewProfile(p);
-      else if (act === 'invite') invite(p);
-      else if (act === 'city' && p.city) UCP.go('map', { city: p.city });
-      else if (act === 'programme') UCP.go('network', { q: p.programme || p.degree });
-    }
-    grid.addEventListener('click', onCardClick);
-    sampleGrid.addEventListener('click', onCardClick);
-
-    form.addEventListener('submit', (e) => { e.preventDefault(); runSearch(qInput.value); });
-    root.querySelectorAll('[data-net-chip]').forEach((c) => c.addEventListener('click', () => {
-      qInput.value = c.textContent.trim().replace(/^"|"$/g, '');
-      runSearch(qInput.value);
-    }));
-    Object.values(sel).forEach((s) => s.addEventListener('change', () => { understoodEl.hidden = true; render(); syncHash(); }));
+    grid.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const card = b.closest('.uc-net-card'); const p = card && byId(card.dataset.id); if (!p) return;
+      const a = b.dataset.act;
+      if (a === 'follow') toggleFollow(p, b);
+      else if (a === 'message') message(p);
+      else if (a === 'view') viewSample(p);
+      else if (a === 'invite') invite(p);
+    });
+    $('[data-net-form]').addEventListener('submit', (e) => { e.preventDefault(); render(); syncHash(); });
+    let qT = 0;
+    F.q.addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => { render(); syncHash(); }, 200); });
+    ['programme', 'year', 'group', 'city', 'role', 'help'].forEach((k) => F[k].addEventListener('change', () => { render(); syncHash(); }));
     root.querySelectorAll('[data-net-clear]').forEach((b) => b.addEventListener('click', clearAll));
+    mineBtn.addEventListener('click', () => {
+      if (!meRec()) return signIn('Sign in to find your tutorial group.');
+      const g = myGroup();
+      if (!g) { mineHint.hidden = false; UCP.toast('Add your tutorial group in your profile first.', 'warn'); return; }
+      setSel(F.group, norm(F.group.value) === norm(g) ? '' : g);
+      render(); syncHash();
+    });
     $('[data-net-cities]').addEventListener('click', (e) => {
-      const f = e.target.closest('[data-city-filter]');
-      const m = e.target.closest('[data-city-map]');
-      if (m) UCP.go('map', { city: m.dataset.cityMap });
-      if (f) {
-        const c = f.dataset.cityFilter;
-        setSelect(sel.city, norm(sel.city.value) === norm(c) ? '' : c);
-        render(); syncHash();
-        grid.closest('section').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      const f = e.target.closest('[data-city-filter]'); if (!f) return;
+      setSel(F.city, norm(F.city.value) === norm(f.dataset.cityFilter) ? '' : f.dataset.cityFilter);
+      render(); syncHash();
+    });
+    function selectTab(t, focus) {
+      if ((t === 'following' || t === 'followers') && !meRec()) return signIn('Sign in to see who you follow.');
+      tab = t; render(); syncHash();
+      if (focus) { const el = tabs.find((x) => x.dataset.netTab === t); if (el) el.focus(); }
+    }
+    tabs.forEach((t) => t.addEventListener('click', () => selectTab(t.dataset.netTab)));
+    const tl = $('[data-net-tabs]');
+    if (tl) tl.addEventListener('keydown', (e) => {
+      const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+      const j = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : -1;
+      if (j >= 0) { e.preventDefault(); selectTab(tabs[j].dataset.netTab, true); }
     });
 
-    // Apply #network?q=…&city=…&mentor=1&sector=…&programme=…
-    function applyParams() {
-      const ps = (UCP.params && UCP.params()) || new URLSearchParams();
-      const q = ps.get('q') || '';
-      qInput.value = q;
-      if (q) runSearch(q); else { words = []; understoodEl.hidden = true; }
-      if (ps.get('city')) setSelect(sel.city, ps.get('city'));
-      if (ps.get('mentor') === '1') sel.mentor.value = '1';
-      if (ps.get('sector') && SECTOR_LABEL[ps.get('sector')]) sel.sector.value = ps.get('sector');
-      if (ps.get('programme')) setSelect(sel.programme, ps.get('programme'));
-      render();
-    }
-
-    function notice(msg) { noticeEl.hidden = !msg; noticeEl.textContent = msg || ''; }
-
     // ------------------------------------------------------------- data load
-    fillOptions();
-    applyParams();
+    async function loadFollows() {
+      const me = meRec(); if (!me || !validId(me.id)) return;
+      try {
+        const [a, b] = await Promise.all([
+          UCP.api('GET', '/api/collections/follows/records?perPage=200&fields=id,following&filter=' + encodeURIComponent('follower="' + me.id + '"')),
+          UCP.api('GET', '/api/collections/follows/records?perPage=200&fields=id,follower&filter=' + encodeURIComponent('following="' + me.id + '"'))
+        ]);
+        following = new Map((a.items || []).map((r) => [r.following, r.id]));
+        followers = new Set((b.items || []).map((r) => r.follower));
+        followsLoaded = true;
+      } catch (e) { followsLoaded = false; }
+    }
 
-    if (!me) {
-      notice('You’re signed out — showing sample profiles only. Sign in to search real members.');
-      return;
-    }
-    if (!UCP.online()) {
-      notice('The network is offline right now — showing sample profiles only.');
-      return;
-    }
+    applyParams(); fillOptions(); applyParams();
+    const me = meRec();
+    if (!me) { notice('You’re signed out, so only labelled sample profiles are shown. Sign in to search real members.'); render(); return; }
+    if (!UCP.online()) { notice('The network is offline right now, so only labelled sample profiles are shown.'); render(); return; }
     notice('Loading members…');
-    UCP.api('GET', '/api/collections/users/records?perPage=60&sort=-created'
-      + '&fields=' + encodeURIComponent('id,collectionId,name,headline,location,degree,mentor,mentor_offer,avatar,cover,linkedin_url,contact_mode,min_points'))
-      .then((r) => {
-        if (!grid.isConnected) return;
-        real = (r.items || []).filter((u) => u.id !== me.id).map(personFromUser);
-        notice(real.length
-          ? (real.length < MAX_SAMPLES_WHEN_REAL ? 'Your circle is still small — sample profiles are shown below the members.' : '')
-          : 'No other members yet — the profiles below are samples. Invite classmates to fill the directory.');
-        fillOptions();
-        applyParams();
-      })
-      .catch(() => {
-        if (!grid.isConnected) return;
-        notice('Couldn’t load members right now — showing sample profiles only.');
-      });
+    grid.innerHTML = '<p class="uc-sec-loading" role="status">Loading members…</p>'; grid.hidden = false; emptyEl.hidden = true;
+    Promise.all([
+      UCP.api('GET', '/api/collections/users/records?perPage=200&sort=-created&fields=' + encodeURIComponent(FIELDS)),
+      loadFollows()
+    ]).then(([r]) => {
+      if (!grid.isConnected) return;
+      members = (r.items || []).filter((u) => u.id !== me.id).map(personFromUser);
+      useSamples = !members.length;
+      notice(useSamples ? 'No other members yet. The profiles below are labelled samples; invite classmates to fill the directory.' : '');
+      fillOptions(); applyParams(); render();
+    }).catch(() => {
+      if (!grid.isConnected) return;
+      useSamples = true;
+      notice('Couldn’t load members right now, so only labelled sample profiles are shown.');
+      fillOptions(); render();
+    });
   };
 })();

@@ -1,9 +1,10 @@
 /* UniCircle page module: #profile — see js/pages/_shared.js for the contract.
 
-   Fills "my profile" from UC.state.user and shows only real numbers:
-   posts (posts collection), people messaged (messages collection) and the
-   per-device connect list kept by the network page (UCP.store('net_connect')).
-   Emits: #map?city=…, #mentoring, #feed?compose=1                              */
+   Own profile (#profile): filled from UC.state.user, real numbers only: posts, followers and
+   following (`follows`), people messaged; cohort editor (programme, grad_year, tutorial_group);
+   posts grid linking #feed?post=<id>; Saved tab from `saves` (own only).
+   Other member (#profile?id=<id>): read-only card, follow / message / collaborate, posts grid.
+   Emits: #map?city=…, #mentoring, #feed?compose=1, #feed?post=<id>, #jobs?id=<id>          */
 (function () {
   'use strict';
   window.UCPages = window.UCPages || {};
@@ -23,12 +24,113 @@
     return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
+  const API = () => (window.UC && window.UC.API) || '';
+  // Instagram-style tile: first media thumb, else legacy image URL, else a text tile.
+  function postTile(p) {
+    const esc = window.UCP.esc;
+    const media = Array.isArray(p.media) ? p.media : (p.media ? [p.media] : []);
+    let img = '';
+    if (media.length && validId(p.id)) img = API() + '/api/files/' + encodeURIComponent(p.collectionId || 'posts') + '/' + p.id + '/' + encodeURIComponent(media[0]) + '?token=' + encodeURIComponent((window.UC && UC.fileTokenNow && UC.fileTokenNow()) || '') + '&thumb=320x320';
+    else if (p.image && safeUrl(p.image)) img = safeUrl(p.image);
+    const label = (p.kind === 'case' ? 'Case: ' : '') + (p.title || String(p.text || '').slice(0, 80) || 'Post');
+    const likes = Number(p.likes) || 0, com = Number(p.comments_count) || 0;
+    return '<a class="uc-sec-tile' + (img ? ' has-img' : '') + '" href="#feed?post=' + encodeURIComponent(p.id) + '" aria-label="' + esc(label) + '">'
+      + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">'
+        : '<span class="uc-sec-tile-t">' + (p.kind === 'case' ? '<b>Case</b> ' : '') + esc(p.title || String(p.text || '').slice(0, 140)) + '</span>')
+      + (media.length > 1 ? '<span class="uc-sec-tile-multi" aria-hidden="true">+' + (media.length - 1) + '</span>' : '')
+      + '<span class="uc-sec-tile-meta"><span>' + likes + (likes === 1 ? ' like' : ' likes') + '</span><span>' + com + (com === 1 ? ' comment' : ' comments') + '</span><span>' + esc(ago(p.created)) + '</span></span></a>';
+  }
+  async function countOf(path) {
+    const r = await window.UCP.api('GET', path + (path.indexOf('?') < 0 ? '?' : '&') + 'perPage=1&fields=id');
+    return Number(r.totalItems != null ? r.totalItems : (r.items || []).length);
+  }
+
+  // ------------------------------------------------ another member's profile
+  function renderOther(root, id) {
+    const UCP = window.UCP, esc = UCP.esc;
+    const own = root.querySelector('[data-pf-own]'), box = root.querySelector('[data-pf-other]');
+    const title = root.querySelector('.uc-app-title');
+    if (!box) return;
+    if (own) own.hidden = true;
+    box.hidden = false;
+    if (title) title.innerHTML = 'A member of <em>the circle.</em>';
+    const me = UCP.user();
+    const state = (msg, act) => { box.innerHTML = '<div class="uc-card uc-empty-orbit" style="--uc-node-h:260;"><div class="uc-empty-nodes" aria-hidden="true"><i></i><u></u><i></i></div><p>' + msg + '</p>' + (act || '') + '</div>'; };
+    if (!me) state('Member profiles are visible to signed-in members only.', '<button type="button" class="uc-pill-ink uc-pill-sm" data-pf-o-signin>Sign in</button>');
+    else if (!UCP.online()) state('The network is offline right now. Try again in a moment.', '<a class="uc-pill-ghost uc-pill-sm" href="#network">Back to the network</a>');
+    else box.innerHTML = '<p class="uc-sec-loading" role="status">Loading profile…</p>';
+    let followRow = null, followers = null, u = null, busy = false;
+    box.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-pf-o-signin]') && window.UC) { window.UC.openAuth('signin'); return; }
+      if (e.target.closest('[data-pf-o-msg]') && window.UC && window.UC.openChat) { window.UC.openChat(id); return; }
+      const fb = e.target.closest('[data-pf-o-follow]');
+      if (!fb || busy || !me) return;
+      busy = true; fb.disabled = true;
+      try {
+        if (followRow) { await UCP.api('DELETE', '/api/collections/follows/records/' + encodeURIComponent(followRow)); followRow = null; if (followers != null) followers--; UCP.toast('You no longer follow ' + esc((u && u.name) || 'this member') + '.'); }
+        else { const r = await UCP.api('POST', '/api/collections/follows/records', { follower: me.id, following: id }); followRow = r.id; if (followers != null) followers++; UCP.toast('You follow ' + esc((u && u.name) || 'this member') + '.'); }
+      } catch (err) { UCP.toast('Could not update follow right now.', 'warn'); }
+      busy = false; fb.disabled = false;
+      fb.textContent = followRow ? 'Following' : 'Follow'; fb.className = followRow ? 'uc-pill-ghost' : 'uc-pill-ink'; fb.setAttribute('aria-pressed', String(!!followRow));
+      const fc = box.querySelector('[data-pf-o-followers]'); if (fc && followers != null) fc.textContent = String(followers);
+    });
+    if (!me || !UCP.online()) return;
+    const q = (f) => encodeURIComponent(f);
+    Promise.allSettled([
+      UCP.api('GET', '/api/collections/users/records/' + id),
+      UCP.api('GET', '/api/collections/posts/records?perPage=60&sort=-created&filter=' + q('author="' + id + '"')),
+      countOf('/api/collections/follows/records?filter=' + q('following="' + id + '"')),
+      countOf('/api/collections/follows/records?filter=' + q('follower="' + id + '"')),
+      UCP.api('GET', '/api/collections/follows/records?perPage=1&fields=id&filter=' + q('follower="' + me.id + '" && following="' + id + '"'))
+    ]).then(([ru, rp, rf1, rf2, rmine]) => {
+      if (!box.isConnected) return;
+      if (ru.status !== 'fulfilled') { state(ru.reason && ru.reason.status === 404 ? 'This member was not found, or their profile is not visible to you.' : 'Couldn’t load this profile right now.', '<a class="uc-pill-ghost uc-pill-sm" href="#network">Back to the network</a>'); return; }
+      u = ru.value;
+      followers = rf1.status === 'fulfilled' ? rf1.value : null;
+      const followingN = rf2.status === 'fulfilled' ? rf2.value : null;
+      followRow = rmine.status === 'fulfilled' && rmine.value.items && rmine.value.items[0] ? rmine.value.items[0].id : null;
+      const posts = rp.status === 'fulfilled' ? (rp.value.items || []) : null;
+      const postsN = posts ? Number(rp.value.totalItems != null ? rp.value.totalItems : posts.length) : null;
+      const av = window.UC && window.UC.avatarUrl ? window.UC.avatarUrl(u, 160) : '';
+      const chips = [u.programme, u.grad_year ? 'Class of ' + u.grad_year : '', u.tutorial_group ? 'Tutorial ' + u.tutorial_group : '',
+        { alumnus: 'Alumnus', student: 'Student', staff: 'Staff' }[String(u.role || '').toLowerCase()] || '', u.mentor ? 'Mentor' : '', u.tutor ? 'Tutor' : '']
+        .filter(Boolean).map((c) => '<span class="uc-sec-chip">' + esc(c) + '</span>').join('');
+      const same = me.tutorial_group && u.tutorial_group && String(me.tutorial_group).trim().toLowerCase() === String(u.tutorial_group).trim().toLowerCase();
+      const door = { points: 'Asks for ' + (Number(u.min_points) || 0) + ' points before a first message', request: 'Request first: send a short request before messaging', closed: 'Not accepting messages right now' }[u.contact_mode] || '';
+      const city = cityOf(u.location);
+      const num = (n) => (n == null ? '—' : String(n));
+      box.innerHTML = '<div class="uc-card uc-sec-other">'
+        + '<div class="uc-sec-other-top"><img class="uc-sec-other-av" src="' + esc(av) + '" alt="">'
+        + '<div style="min-width:0;"><h2 class="uc-serif uc-sec-other-name">' + esc(u.name || 'UniCircle member') + '</h2>'
+        + '<p class="uc-sec-other-hl">' + (u.headline ? esc(u.headline) : 'No headline yet') + '</p>'
+        + (city ? '<a class="uc-pf-inline" href="#map?city=' + encodeURIComponent(city) + '">' + esc(city) + '</a>' : '')
+        + (same ? ' <span class="uc-sec-chip is-same">Same tutorial group as you</span>' : '') + '</div></div>'
+        + '<div class="uc-sec-chips">' + (chips || '<span class="uc-sec-chip is-muted">Cohort not set</span>') + '</div>'
+        + '<div class="uc-sec-counts"><span><b>' + num(postsN) + '</b> ' + (postsN === 1 ? 'post' : 'posts') + '</span><span><b data-pf-o-followers>' + num(followers) + '</b> followers</span><span><b>' + num(followingN) + '</b> following</span></div>'
+        + '<div class="uc-net-actions">'
+        + '<button type="button" class="' + (followRow ? 'uc-pill-ghost' : 'uc-pill-ink') + '" data-pf-o-follow aria-pressed="' + !!followRow + '">' + (followRow ? 'Following' : 'Follow') + '</button>'
+        + '<button type="button" class="uc-pill-ghost" data-pf-o-msg' + (u.contact_mode === 'closed' ? ' disabled' : '') + '>Message</button>'
+        + '<button type="button" class="uc-pill-ghost" data-uc-collab data-uc-peer="' + esc(u.id) + '" data-name="' + esc(u.name || '') + '">Collaborate</button>'
+        + (u.mentor || u.tutor ? '<a class="uc-pill-ghost" href="#mentoring?q=' + encodeURIComponent(u.name || '') + '">Request ' + (u.mentor ? 'mentoring' : 'tutoring') + '</a>' : '')
+        + '</div>'
+        + (door ? '<p class="uc-net-door">' + esc(door) + '</p>' : '')
+        + '<p class="uc-sec-fine"><a href="#network">← Back to the network</a></p></div>'
+        + '<div class="uc-card"><h2 class="uc-h2" style="margin:0 0 14px;">Posts</h2><div class="uc-sec-grid">'
+        + (posts == null ? '<p class="uc-pf-empty">Couldn’t load posts right now.</p>' : posts.length ? posts.map(postTile).join('') : '<p class="uc-pf-empty">No posts yet.</p>')
+        + '</div></div>';
+      if (window.Iconify) window.Iconify.scan(box);
+    });
+  }
+
   window.UCPages['profile'] = function (root) {
     const UCP = window.UCP;
     const esc = UCP.esc;
     const $ = (s) => root.querySelector(s);
     const page = $('.uc-pf-page') || root;
-    const counts = { posts: null, peers: null };
+    const counts = { posts: null, peers: null, followers: null, following: null };
+    const otherId = (UCP.params && UCP.params().get('id')) || '';
+    const me0 = UCP.user();
+    if (otherId && validId(otherId) && !(me0 && me0.id === otherId)) { renderOther(root, otherId); return; }
 
     // ------------------------------------------------------------- identity
     function fill() {
@@ -128,15 +230,16 @@
     });
 
     function renderCounts() {
-      const local = Object.keys(UCP.store('net_connect') || {}).length;
       const set = (k, v) => { const el = $('[data-pf-count="' + k + '"]'); if (el) el.textContent = v == null ? '—' : String(v); };
       set('posts', counts.posts);
-      set('peers', counts.peers);
-      set('connects', local);
+      set('followers', counts.followers);
+      set('following', counts.following);
       const line = $('[data-pf-count-line]');
       if (line) {
         line.textContent = counts.posts == null ? '—'
           : counts.posts + (counts.posts === 1 ? ' post' : ' posts')
+            + (counts.followers != null ? ' · ' + counts.followers + (counts.followers === 1 ? ' follower' : ' followers') : '')
+            + (counts.following != null ? ' · ' + counts.following + ' following' : '')
             + (counts.peers != null ? ' · ' + counts.peers + (counts.peers === 1 ? ' conversation' : ' conversations') : '');
       }
     }
@@ -422,17 +525,7 @@
         box.innerHTML = '<p class="uc-pf-empty">You haven’t posted yet. <button type="button" class="uc-pf-linkbtn" data-pf-compose>Write your first post</button></p>';
         return;
       }
-      box.innerHTML = items.map((p) => {
-        const text = String(p.text || '');
-        const short = text.length > 280 ? text.slice(0, 277) + '…' : text;
-        const likes = Number(p.likes) || 0;
-        return '<article class="uc-stat uc-pf-post">'
-          + '<div style="font-size:12px;color:var(--uc-muted);margin-bottom:8px;">' + esc(ago(p.created)) + (p.degree ? ' · ' + esc(p.degree) : '') + '</div>'
-          + '<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:var(--uc-ink);white-space:pre-line;">' + esc(short) + '</p>'
-          + '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--uc-muted);">'
-          + '<span>' + likes + (likes === 1 ? ' like' : ' likes') + '</span>'
-          + '<a href="#feed" class="uc-pf-inline" style="font-weight:600;">Open feed</a></div></article>';
-      }).join('');
+      box.innerHTML = items.map(postTile).join('');
     }
 
     async function loadData() {
@@ -447,7 +540,11 @@
       const postsQ = '/api/collections/posts/records?perPage=50&sort=-created&filter=' + encodeURIComponent("(author='" + u.id + "')");
       const msgQ = '/api/collections/messages/records?perPage=200&fields=sender,recipient&filter='
         + encodeURIComponent("(sender='" + u.id + "' || recipient='" + u.id + "')");
-      const [posts, msgs] = await Promise.allSettled([UCP.api('GET', postsQ), UCP.api('GET', msgQ)]);
+      const fq = (f) => '/api/collections/follows/records?filter=' + encodeURIComponent(f);
+      const [posts, msgs, fol1, fol2] = await Promise.allSettled([UCP.api('GET', postsQ), UCP.api('GET', msgQ),
+        countOf(fq('following="' + u.id + '"')), countOf(fq('follower="' + u.id + '"'))]);
+      counts.followers = fol1.status === 'fulfilled' ? fol1.value : null;
+      counts.following = fol2.status === 'fulfilled' ? fol2.value : null;
       if (!page.isConnected) return;
       if (posts.status === 'fulfilled') {
         counts.posts = Number(posts.value.totalItems != null ? posts.value.totalItems : (posts.value.items || []).length);
@@ -465,6 +562,66 @@
       }
       renderCounts();
     }
+
+    // ------------------------------------------------------- saved (own only)
+    let savedLoaded = false;
+    const savedEmpty = '<p class="uc-pf-empty">Nothing saved yet. Use the bookmark on a post or a job.</p>';
+    async function loadSaved() {
+      const box = $('[data-pf-saved]'); const u = UCP.user();
+      if (!box) return;
+      if (!u) { box.innerHTML = '<p class="uc-pf-empty">Sign in to see what you saved.</p>'; return; }
+      if (!UCP.online()) { box.innerHTML = '<p class="uc-pf-empty">The network is offline right now.</p>'; return; }
+      box.innerHTML = '<p class="uc-sec-loading" role="status">Loading saved items…</p>';
+      try {
+        const r = await UCP.api('GET', '/api/collections/saves/records?perPage=100&sort=-created&expand=post,job&filter=' + encodeURIComponent('user="' + u.id + '"'));
+        const items = r.items || [];
+        savedLoaded = true;
+        if (!items.length) { box.innerHTML = savedEmpty; return; }
+        box.innerHTML = items.map((sv) => {
+          const p = sv.expand && sv.expand.post, j = sv.expand && sv.expand.job;
+          const href = p ? '#feed?post=' + encodeURIComponent(p.id) : j ? '#jobs?id=' + encodeURIComponent(j.id) : '';
+          const t = p ? (p.title || String(p.text || '').slice(0, 120)) : j ? j.title + (j.company ? ' · ' + j.company : '') : 'No longer available';
+          return '<div class="uc-sec-saved"><span class="uc-sec-chip">' + (p ? (p.kind === 'case' ? 'Case' : 'Post') : j ? 'Job' : 'Removed') + '</span>'
+            + (href ? '<a href="' + href + '">' + esc(t) + '</a>' : '<span>' + esc(t) + '</span>')
+            + '<button type="button" class="uc-pf-linkbtn" data-pf-unsave="' + esc(sv.id) + '">Remove</button></div>';
+        }).join('');
+      } catch (e) { box.innerHTML = '<p class="uc-pf-empty">Couldn’t load saved items right now. <button type="button" class="uc-pf-linkbtn" data-pf-saved-retry>Try again</button></p>'; }
+    }
+    async function unsave(id, btn) {
+      btn.disabled = true;
+      try {
+        await UCP.api('DELETE', '/api/collections/saves/records/' + encodeURIComponent(id));
+        btn.closest('.uc-sec-saved').remove(); UCP.toast('Removed from saved.');
+        const box = $('[data-pf-saved]'); if (box && !box.querySelector('.uc-sec-saved')) box.innerHTML = savedEmpty;
+      } catch (e) { btn.disabled = false; UCP.toast('Could not remove it right now.', 'warn'); }
+    }
+
+    // ------------------------------------------------------------- cohort
+    const coForm = $('[data-pf-co-form]');
+    function fillCohort() {
+      const u = UCP.user(); if (!coForm) return;
+      coForm.elements.programme.value = (u && u.programme) || '';
+      coForm.elements.grad_year.value = (u && Number(u.grad_year)) || '';
+      coForm.elements.tutorial_group.value = (u && u.tutorial_group) || '';
+      Array.from(coForm.elements).forEach((el) => { el.disabled = !u; });
+    }
+    if (coForm) coForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const note = $('[data-pf-co-note]'); const id = ownId();
+      if (!id) { needUser(); return; }
+      const el = coForm.elements;
+      const body = { programme: el.programme.value.trim().slice(0, 120), tutorial_group: el.tutorial_group.value.trim().slice(0, 40) };
+      const y = el.grad_year.value.trim();
+      if (y && (!/^\d{4}$/.test(y) || Number(y) < 1950 || Number(y) > 2100)) { note.textContent = 'Graduation year: four digits between 1950 and 2100.'; el.grad_year.focus(); return; }
+      body.grad_year = y ? Number(y) : 0;
+      const btn = $('[data-pf-co-save]'); btn.disabled = true; note.textContent = 'Saving…';
+      try {
+        const r = await UCx().api('PATCH', '/api/collections/users/records/' + id, body);
+        adoptUser(r, body); fill(); fillCohort();
+        note.textContent = 'Saved. Classmates can now find you.';
+      } catch (err) { note.textContent = err && err.message ? 'Could not save: ' + err.message : 'Could not save right now.'; }
+      btn.disabled = false;
+    });
 
     // ------------------------------------------------------------ actions
     // UC.openProfile() replaces UC.state.user on save; re-fill when it changes.
@@ -525,7 +682,9 @@
       if (t.hasAttribute('data-pf-cover-remove')) { removeCover(); return; }
       if (t.hasAttribute('data-pf-delete')) { deleteAccount(); return; }
       if (t.hasAttribute('data-pf-compose')) { UCP.go('feed', { compose: 1 }); return; }
-      if (t.hasAttribute('data-pf-tab')) selectTab(t.dataset.pfTab);
+      if (t.hasAttribute('data-pf-unsave')) { unsave(t.dataset.pfUnsave, t); return; }
+      if (t.hasAttribute('data-pf-saved-retry')) { loadSaved(); return; }
+      if (t.hasAttribute('data-pf-tab')) { selectTab(t.dataset.pfTab); if (t.dataset.pfTab === 'saved' && !savedLoaded) loadSaved(); }
     });
     const tablist = $('[role="tablist"]');
     if (tablist) tablist.addEventListener('keydown', (e) => {
@@ -537,13 +696,14 @@
       else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
       else if (e.key === 'Home') j = 0;
       else if (e.key === 'End') j = tabs.length - 1;
-      if (j >= 0) { e.preventDefault(); selectTab(tabs[j].dataset.pfTab, true); }
+      if (j >= 0) { e.preventDefault(); selectTab(tabs[j].dataset.pfTab, true); if (tabs[j].dataset.pfTab === 'saved' && !savedLoaded) loadSaved(); }
     });
 
-    fill();
+    fill(); fillCohort();
     const sec = UCP.params ? UCP.params().get('section') : null;
-    if (sec === 'mentoring') {
-      const card = $('#uc-pf-mentoring');
+    if (sec === 'saved') { selectTab('saved'); loadSaved(); }
+    if (sec === 'mentoring' || sec === 'cohort') {
+      const card = $(sec === 'cohort' ? '#uc-pf-cohort' : '#uc-pf-mentoring');
       if (card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
     }
     loadData().catch(() => renderPosts([], 'Couldn’t load your posts right now.'));

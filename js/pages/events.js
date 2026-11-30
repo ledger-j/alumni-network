@@ -445,7 +445,7 @@
         + '</dl>'
         + (ev.desc ? '<p class="uc-ev-pre" style="margin:12px 0 0;">' + esc(ev.desc) + '</p>' : '')
         + (real
-          ? '<div class="uc-ej-callout">Attendee names are never shown, only the number going.</div>'
+          ? '<div class="uc-ej-callout uc-sec-classmates">' + classmatesHtml(ev.id) + '<br><small>Other attendees are shown as a number only; classmates’ names are visible to supporters.</small></div>'
           : '<div class="uc-ej-callout"><b>Who else is going?</b><br>Attendee lists appear once RSVPs are live. '
             + (online ? '<button type="button" class="uc-ej-link" data-d-people>Browse the network</button> in the meantime.'
               : '<button type="button" class="uc-ej-link" data-d-people>See alumni in ' + esc(ev.city) + '</button> in the meantime.')
@@ -615,6 +615,7 @@
         + (ev.place && ev.place !== ev.city ? ' · ' + esc(ev.place) : '')
         + ' · hosted by <button type="button" class="uc-ej-link" data-ev-host>' + esc(ev.host) + '</button>'
         + ' · <span data-ev-going>' + esc(ev.going) + ' going</span></div>'
+        + '<p class="uc-sec-classmates" data-ev-classmates role="status" aria-live="polite"><span class="uc-sec-fine">Checking classmates…</span></p>'
         + (ev.desc ? '<p class="uc-ev-desc uc-ev-pre uc-ev-desc--real">' + esc(ev.desc) + '</p>' : '<p class="uc-ev-desc" hidden></p>')
         + '</div>'
         + '<div class="uc-ev-actions">'
@@ -622,6 +623,35 @@
         + '<button type="button" class="uc-pill-ghost" data-ev-details>Details</button>'
         + '<button type="button" class="uc-pill-ink" data-ev-rsvp aria-pressed="false">RSVP</button>'
         + '</div></article>';
+    }
+
+    /* ---------- Classmates attending (GET /api/uc/events/{id}/classmates) ---------- */
+    const classmates = {};          // eventId -> {same_tutorial, same_programme_year, names} | null (error)
+    function classmatesHtml(id) {
+      const me = meUser() || {};
+      if (!(id in classmates)) return '<span class="uc-sec-fine">Checking classmates…</span>';
+      const c = classmates[id];
+      if (!c) return '<span class="uc-sec-fine">Classmates attending: unavailable right now.</span>';
+      if (!me.tutorial_group && !(me.programme && me.grad_year)) {
+        return '<span class="uc-sec-fine">Classmates attending: <a href="#profile?section=cohort">add your programme, year and tutorial group</a> to see them.</span>';
+      }
+      const t = Number(c.same_tutorial) || 0, py = Number(c.same_programme_year) || 0;
+      if (!t && !py && c.few) return '<span class="uc-sec-fine">A few classmates are going (numbers show from 3).</span>';
+      if (!t && !py) return '<span class="uc-sec-fine">No classmates going yet. <a href="#network?mine=1">Invite your tutorial group</a></span>';
+      const bits = [];
+      if (t) bits.push('<b>' + t + '</b> from your tutorial group');
+      if (py) bits.push('<b>' + py + '</b> from your programme and year');
+      const names = Array.isArray(c.names) && c.names.length ? ': ' + c.names.slice(0, 6).map(esc).join(', ') + (c.names.length > 6 ? ' and ' + (c.names.length - 6) + ' more' : '') : '';
+      return '<span class="iconify" data-icon="ph:users-three-bold" aria-hidden="true"></span> Classmates attending: ' + bits.join(' · ') + names;
+    }
+    function paintClassmates(id) {
+      const card = byId(id); const el = card && card.querySelector('[data-ev-classmates]');
+      if (el) { el.innerHTML = classmatesHtml(id); if (window.Iconify) window.Iconify.scan(el); }
+    }
+    async function loadClassmates(id) {
+      try { classmates[id] = await window.UC.api('GET', '/api/uc/events/' + encodeURIComponent(id) + '/classmates'); }
+      catch (e) { classmates[id] = null; }
+      if (document.contains(page)) paintClassmates(id);
     }
 
     function renderReal(records) {
@@ -637,6 +667,7 @@
       cards = Array.from(realBox.querySelectorAll('[data-uc-event]'));
       cards.forEach(wireCard);
       buildChips();
+      views.slice(0, 30).forEach((v) => loadClassmates(v.id));
       if (window.Iconify) window.Iconify.scan(realBox);
     }
 

@@ -62,6 +62,21 @@
     return tok;
   };
 
+  // Sync read of the cached token (post media is protected: members only). Pages warm it with
+  // `await UC.fileToken()` before rendering; an image whose token expired retries once below.
+  UC.fileTokenNow = function () { return (tok && Date.now() - tokAt < 90000) ? tok : ''; };
+  document.addEventListener('error', function (ev) {
+    const img = ev.target;
+    if (!img || img.tagName !== 'IMG' || img.dataset.ucTokRetry) return;
+    const src = img.getAttribute('src') || '';
+    if (src.indexOf('/api/files/') < 0 || src.indexOf('token=') < 0) return;
+    img.dataset.ucTokRetry = '1';
+    tok = null;
+    UC.fileToken().then(function (t) {
+      img.src = src.replace(/([?&]token=)[^&]*/, '$1' + encodeURIComponent(t));
+    }).catch(function () {});
+  }, true);
+
   UC.protectedFileUrl = async function (rec, field) {
     const b = fileBase(rec, field);
     if (!b) return null;
