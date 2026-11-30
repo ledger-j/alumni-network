@@ -1,13 +1,16 @@
-/* UniCircle waitlist, "Product glimpse" design (waitlist.html).
+/* UniCircle "Product glimpse" design (waitlist.html, and the home page components/landing.html).
    The phone example in the hero is pure CSS; this file only:
    - shows the pause/play button (a real control: moving content longer than 5 s needs one, WCAG 2.2.2),
      and hides it again when the visitor prefers reduced motion (the CSS then shows the final frame);
    - pauses the loop while the phone is off screen;
-   - ?still in the URL shows the final frame without motion (for side-by-side screenshots). */
+   - ?still in the URL shows the final frame without motion (for side-by-side screenshots).
+   Static pages run it on load; the app home (rendered later by js/app.js) calls UCGlimpse.mount(root). */
 (function () {
   'use strict';
-  var fig = document.querySelector('.uc-glimpse .a4-glimpse');
-  if (!fig) return;
+  function mount(root) {
+  var fig = (root || document).querySelector('.uc-glimpse .a4-glimpse, .a4-glimpse');
+  if (!fig || fig.dataset.a4Mounted) return;
+  fig.dataset.a4Mounted = '1';
   var btn = fig.querySelector('.a4-pause');
 
   if (/[?&]still\b/.test(location.search)) fig.classList.add('a4-still');
@@ -36,4 +39,7 @@
       entries.forEach(function (e) { fig.classList.toggle('a4-offscreen', !e.isIntersecting); });
     }).observe(fig);
   }
+  }
+  window.UCGlimpse = { mount: mount };
+  if (document.querySelector('.uc-glimpse .a4-glimpse')) mount(document);
 })();

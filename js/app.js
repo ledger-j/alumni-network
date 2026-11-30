@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const pageCache = {};
   async function fetchPage(name) {
     if (pageCache[name] != null) return pageCache[name];
-    const res = await fetch(routes[name] + '?v=15');
+    const res = await fetch(routes[name] + '?v=16');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const html = await res.text();
     pageCache[name] = html;
@@ -394,8 +394,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('lp-nav-join')?.addEventListener('click', toWaitlist);
     document.querySelectorAll('a[href="#lp-waitlist"], .uc-lp-cta').forEach((a) => a.addEventListener('click', toWaitlist));
 
-    // Constellation particle field behind the hero
+    // Constellation particle field behind the hero, and the phone example's pause control
     mountConstellation(document.getElementById('lp-constellation'), 340);
+    window.UCGlimpse?.mount(appViewport);
   }
 
   /* Paper-side constellation (landing hero, feed ribbon) = the shared engine with

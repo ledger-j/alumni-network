@@ -1,5 +1,13 @@
-<div class="uc-page uc-landing">
+<div class="uc-page uc-landing uc-site uc-wl uc-v2 uc-glimpse">
+  <!-- The home page for visitors (index.html → #landing), since 30 Nov 2026: Maxime's "product glimpse" design
+       (the hero and team section come from waitlist.html; styles css/v2.css + css/uc-waitlist-glimpse.css,
+       phone control js/uc-waitlist-glimpse.js → UCGlimpse.mount in js/app.js).
+       Multi-page on purpose: every topic keeps its own page and its own sign-up source tag. The form here
+       hands the visitor to waitlist.html#join (the 7 questions) with source "landing".
+       Older home and landing versions are in archive/ and must not be linked again (tools/ci-static.mjs). -->
   <style>
+    /* css/v2.css pulls the hero up under waitlist.html's sticky header; the home has its own nav pill */
+    .uc-landing .uc-v2-hero { margin-top: 0; }
     /* tutoring joined the grid: 7 tiles, so the last one spans the row on desktop */
     @media (min-width: 621px) {
       .uc-lp-tile--full { grid-column: 1 / -1; flex-direction: row; }
@@ -8,69 +16,127 @@
     }
   </style>
 
-  <!-- ===== HERO (constellation) ===== -->
-  <section class="uc-hero" data-uc-hero>
-    <canvas class="uc-hero-canvas" id="lp-constellation"></canvas>
+  <!-- ===== HERO: Maxime's glimpse (copy left, phone right, three reasons below) ===== -->
+  <section class="uc-hero uc-v2-hero" data-uc-hero>
+    <canvas class="uc-hero-canvas uc-v2-sides" id="lp-constellation" aria-hidden="true"></canvas>
+  <div style="position:absolute;top:0;left:0;right:0;z-index:2;padding:24px 24px 0;display:flex;justify-content:center;">
+    <div class="uc-navpill">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img src="assets/img/logo-u-badge-128.png" alt="UniCircle" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
+        <span style="font-weight:700;font-size:17px;letter-spacing:-.01em;">UniCircle</span>
+        <div data-nav-links style="display:flex;gap:24px;margin-left:28px;">
+          <a href="map.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">The map</a>
+          <a href="mentoring.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">Mentoring</a>
+          <a href="tutoring.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">Tutoring</a>
+          <a href="student-exchange.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">Student exchange</a>
+          <a href="universities.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">For universities</a>
+          <a href="about.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">About</a>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:18px;">
+        <a class="uc-btn-dark" href="waitlist.html?ref=landing-nav" style="color:var(--uc-bg);">Join the waitlist</a>
+      </div>
+    </div>
+  </div>
 
-    <div style="position:absolute;top:0;left:0;right:0;z-index:2;padding:24px 24px 0;display:flex;justify-content:center;">
-      <div class="uc-navpill">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <img src="assets/img/logo-u-badge-128.png" alt="UniCircle" style="width:34px;height:34px;border-radius:50%;object-fit:cover;">
-          <span style="font-weight:700;font-size:17px;letter-spacing:-.01em;">UniCircle</span>
-          <div data-nav-links style="display:flex;gap:24px;margin-left:28px;">
-            <a href="map.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">The map</a>
-            <a href="mentoring.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">Mentoring</a>
-            <a href="tutoring.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">Tutoring</a>
-            <a href="student-exchange.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">Student exchange</a>
-            <a href="universities.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">For universities</a>
-            <a href="about.html" style="font-size:14px;font-weight:500;color:var(--uc-ink-2);">About</a>
+    <h1 class="uc-hero-h1">UniCircle</h1>
+    <p class="uc-lead">Messaging alumni on LinkedIn and never hearing back? UniCircle connects you with alumni who already agreed to help.
+      <span class="uc-v2-what">For an internship, career advice, or the city you go on exchange in.</span></p>
+
+    <div class="uc-v2-herogrid">
+      <!-- Waitlist card (form logic: js/uc-waitlist-form.js, mounted in app.js) -->
+      <div class="uc-login-card uc-lp-wl uc-s-wl" id="lp-waitlist">
+        <form id="lp-wl" class="uc-form" novalidate>
+          <div class="uc-eyebrow" style="text-align:left;">Join the waitlist · I am</div>
+          <div class="uc-tabs" role="radiogroup" aria-label="I am">
+            <button type="button" class="uc-tab active" data-role="alumnus" role="radio" aria-checked="true">Alumnus</button>
+            <button type="button" class="uc-tab" data-role="student" role="radio" aria-checked="false">Student</button>
+            <button type="button" class="uc-tab" data-role="university_staff" role="radio" aria-checked="false">University</button>
+          </div>
+          <input name="email" type="email" placeholder="Email address" autocomplete="email" required class="uc-input-pill">
+          <input name="city" type="text" placeholder="City (for the map)" autocomplete="address-level2" required class="uc-input-pill" maxlength="80">
+          <label class="uc-lp-wl-consent">
+            <input type="checkbox" name="consent" required>
+            <span>Email me when my spot opens. Unsubscribe any time. <a href="privacy.html">Privacy</a></span>
+          </label>
+          <button class="uc-btn-dark uc-wl-submit" type="submit">Join the waitlist →</button>
+          <p class="uc-err" role="alert" hidden style="color:#b3261e;font-size:13px;margin:0;"></p>
+        </form>
+        <div class="uc-lp-wl-done" id="lp-wl-done" hidden tabindex="-1">
+          <div class="uc-lp-wl-mark" aria-hidden="true">✓</div>
+          <h2 class="uc-serif">You're in the circle.</h2>
+          <p data-done-msg>We'll email you as soon as your spot opens.</p>
+          <!-- Questions switch (js/uc-survey-v2.js). "on": Join hands the visitor to waitlist.html, which asks the
+               questions and saves the spot. "off": this form saves the spot itself, as before. -->
+          <div class="uc-v2-survey" data-survey="on" hidden></div>
+          <button type="button" class="uc-btn-ghost" data-share>Copy invite link</button>
+        </div>
+        <div class="uc-lp-wl-foot">
+          <a href="map.html">See how the map works →</a>
+        </div>
+      </div>
+
+        <div class="uc-v2-heromore">
+          <!-- 16 Oct (Maxime): the same three bullets as waitlist-v2.html; change both together. -->
+          <ul class="uc-v2-value">
+            <li><b>Warm introductions, not cold messages.</b> Alumni who chose to help, so you don't appear as another LinkedIn request.</li>
+            <li><b>Matched by need.</b> Looking for an internship, career advice, or tips on the city you go on exchange to? You get the alumni who can help with exactly that.</li>
+            <li><b>Opened in small waves, on purpose.</b> Fewer people, real conversations, and quality kept high.</li>
+          </ul>
+          <!-- Proof (D4, neutral). Real proof only: nothing invented in the meantime. -->
+          <p class="uc-v2-proof">Built by students and alumni.</p>
+          <!-- [NEEDS] before public: Maxime confirms it was Yoeri Dassen and gets his OK to use his name. Source: Maxime's LinkedIn post about the MAIN hackathon (active/context/sources/linkedin-post-hackathon-yc.txt). -->
+          <figure class="uc-v2-quote" data-variant="quote" hidden>
+            <blockquote>“This should exist!”</blockquote>
+            <figcaption>Yoeri Dassen, co-founder of Psylaris (Y Combinator W18), when we pitched the idea at a student hackathon</figcaption>
+          </figure>
+        </div>
+    </div>
+
+      <!-- a4:glimpse: an illustrated phone playing a short example. Card copied from the page's own
+           sample cards below. No form fields; the one button pauses the animation (shown by js/uc-waitlist-glimpse.js). -->
+      <div class="a4-glimpse">
+        <i class="a4-orbit a4-orbit--a" aria-hidden="true"></i><i class="a4-orbit a4-orbit--b" aria-hidden="true"></i><i class="a4-orbit a4-orbit--c" aria-hidden="true"></i>
+        <div class="a4-phone" role="img" aria-label="Example of UniCircle on a phone: a student's need, a sample alumna who is open to help, and a first message">
+          <div class="a4-screen">
+            <div class="a4-island"></div>
+            <div class="a4-apphead"><span class="a4-appname"><img src="assets/img/logo-circle.jpg" alt="">UniCircle</span><span class="a4-example">Example</span></div>
+            <div class="a4-thread">
+              <p class="a4-need a4-anim">Looking for an internship</p>
+              <p class="a4-match a4-anim">Matched by need</p>
+              <div class="a4-card a4-anim">
+                <span class="a4-ava">AM</span>
+                <div class="a4-who"><b>Alumna · Finance, '14</b><small>Amsterdam · Zuid</small></div>
+                <p class="a4-path">Started in audit, now a portfolio manager in asset management.</p>
+                <span class="a4-open a4-anim">Open to help</span>
+              </div>
+              <p class="a4-msg a4-anim">Hi! Could we have a short call?</p>
+            </div>
+            <div class="a4-progress"><i class="a4-seg a4-seg--1"></i><i class="a4-seg a4-seg--2"></i><i class="a4-seg a4-seg--3"></i></div>
+            <div class="a4-homebar"></div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:18px;">
-          <a class="uc-btn-dark" href="waitlist.html?ref=landing-nav" style="color:var(--uc-bg);">Join the waitlist</a>
-        </div>
+        <button type="button" class="a4-pause" aria-pressed="false" aria-label="Pause the example animation" hidden></button>
       </div>
-    </div>
-
-    <h1 class="uc-hero-h1"><span>Your circle,</span> <em>for life.</em></h1>
-    <p class="uc-lead">Mentoring between alumni and students, and a map of where your people are — city and neighbourhood, never your street.</p>
-
-    <!-- Waitlist card (form logic: js/uc-waitlist-form.js, mounted in app.js) -->
-    <div class="uc-login-card uc-lp-wl" id="lp-waitlist">
-      <form id="lp-wl" class="uc-form" novalidate>
-        <div class="uc-eyebrow" style="text-align:left;">Join the waitlist · I am</div>
-        <div class="uc-tabs" role="radiogroup" aria-label="I am">
-          <button type="button" class="uc-tab active" data-role="alumnus" role="radio" aria-checked="true">Alumnus</button>
-          <button type="button" class="uc-tab" data-role="student" role="radio" aria-checked="false">Student</button>
-          <button type="button" class="uc-tab" data-role="university_staff" role="radio" aria-checked="false">University</button>
-        </div>
-        <input name="email" type="email" placeholder="Email address" autocomplete="email" required class="uc-input-pill">
-        <input name="city" type="text" placeholder="City (for the map)" autocomplete="address-level2" required class="uc-input-pill" maxlength="80">
-        <label class="uc-lp-wl-consent">
-          <input type="checkbox" name="consent" required>
-          <span>Email me when my spot opens. Unsubscribe any time. <a href="privacy.html">Privacy</a></span>
-        </label>
-        <button class="uc-btn-dark uc-wl-submit" type="submit">Join the waitlist →</button>
-        <p class="uc-err" role="alert" hidden style="color:#b3261e;font-size:13px;margin:0;"></p>
-      </form>
-      <div class="uc-lp-wl-done" id="lp-wl-done" hidden tabindex="-1">
-        <div class="uc-lp-wl-mark" aria-hidden="true">✓</div>
-        <h2 class="uc-serif">You're in the circle.</h2>
-        <p data-done-msg>We'll email you as soon as your spot opens.</p>
-        <!-- Questions switch (js/uc-survey-v2.js). "on": Join hands the visitor to waitlist.html, which asks the
-             questions and saves the spot. "off": this form saves the spot itself, as before. -->
-        <div class="uc-v2-survey" data-survey="on" hidden></div>
-        <button type="button" class="uc-btn-ghost" data-share>Copy invite link</button>
-      </div>
-      <div class="uc-lp-wl-foot">
-        <a href="map.html">See how the map works →</a>
-      </div>
-    </div>
-
-    <div data-footer-strip style="margin-top:34px;display:flex;justify-content:center;gap:16px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--uc-muted);">
-      <span>A Beyond Borders Marketing Consultancy project</span>
-    </div>
+      <!-- /a4:glimpse -->
   </section>
+
+    <!-- ===== WHO BUILDS THIS (29 Nov, Maxime): team photo + why alumni ===== -->
+    <!-- team.jpg: everyone in the photo agreed to be on the site (Maxime, 29 Nov). 1600 px, metadata stripped.
+         [NEEDS] a source for "over 95,000" (Maxime's number, not checked). -->
+    <section class="uc-v2-chapter a4-team" id="team">
+      <div class="uc-s-inner a4-team-inner">
+        <figure class="a4-team-photo">
+          <img src="assets/img/team.jpg" width="1600" height="1200" loading="lazy" alt="The UniCircle team around a café table">
+        </figure>
+        <div class="a4-team-copy uc-v2-head">
+          <div class="uc-eyebrow">Who builds this</div>
+          <h2 class="uc-s-h2">Built by students <em>who need it.</em></h2>
+          <p class="uc-s-p">We are Maastricht students, building UniCircle with one of our lecturers. Over 95,000 people studied here before you. Some work at the biggest companies in the world, others do the most niche thing you can imagine.</p>
+          <p class="uc-s-p">They understand you better than anyone, because they once sat where you sit now. So who better to help you out?</p>
+        </div>
+      </div>
+    </section>
 
   <!-- ===== EXPLORE — every topic is its own page (map.html, mentoring.html, …) ===== -->
   <section id="uc-explore" style="padding:110px 24px 120px;display:flex;justify-content:center;">
