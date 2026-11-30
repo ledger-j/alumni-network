@@ -37,6 +37,9 @@ const messages = [
 const mentorships = [
   { id: 'ms000001', collectionName: 'mentorships', mentor: 'u2', mentee: 'u1', kind: 'mentoring', topic: 'CV review', status: 'requested', created: now(), updated: now() },
 ];
+const jevMemory = [
+  { id: 'jm000001', collectionName: 'jev_memory', user: 'u1', kind: 'preference', text: 'Sample: prefers mentors in finance.', created: now(), updated: now() },
+];
 const clients = new Map();   // clientId -> {res, subs:Set, user}
 
 const cors = {
@@ -98,6 +101,17 @@ http.createServer(async (req, res) => {
   let m;
   if ((m = p.match(/^\/api\/collections\/(\w+)\/records(?:\/(\w+))?$/))) {
     const [, col, id] = m;
+    if (col === 'jev_memory') {                    // owner may list and delete (backend/pb_hooks/uc_jev.pb.js writes it)
+      if (!me) return send(res, 200, list([]));
+      const mine = jevMemory.filter((x) => x.user === me.id);
+      if (req.method === 'GET' && !id) return send(res, 200, list([...mine].sort((a, b) => (a.created < b.created ? 1 : -1))));
+      if (req.method === 'DELETE' && id) {
+        const i = jevMemory.findIndex((x) => x.id === id && x.user === me.id);
+        if (i < 0) return send(res, 404, { message: 'not found' });
+        jevMemory.splice(i, 1); res.writeHead(204, cors); return res.end();
+      }
+      return send(res, 403, { message: 'only Jev writes memory' });
+    }
     const store = { users, posts, messages, mentorships }[col];
     if (!store) return send(res, 404, { message: 'no collection' });
     if (col === 'messages') {

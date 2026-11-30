@@ -13,12 +13,16 @@
 //   node tools/qa-crawler.mjs                # crawl https://unicircle.eu
 //   node tools/qa-crawler.mjs https://staging.example.com
 //   node tools/qa-crawler.mjs --json         # machine-readable output
+//   node tools/qa-crawler.mjs http://127.0.0.1:5173   # local build: same-origin only (CI)
+//   node tools/qa-crawler.mjs http://127.0.0.1:5173 --external   # ...plus third-party/live URLs
 //
 // Exit code: 0 if no broken same-origin resources, 1 otherwise (CI-friendly).
 
 const ROOT = (process.argv.find((a) => a.startsWith('http')) || 'https://unicircle.eu').replace(/\/$/, '');
 const JSON_OUT = process.argv.includes('--json');
 const ORIGIN = new URL(ROOT).origin;
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(ROOT).hostname);
+const EXTERNAL = process.argv.includes('--external');
 
 const seenPages = new Set();       // text resources we've already scanned
 const refs = new Map();            // url -> Set(referrers)
@@ -83,8 +87,8 @@ async function check(url) {
   try {
     // GET (not HEAD — some static/CDN hosts and PocketBase mishandle HEAD).
     const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'UniCircle-QA-Crawler' } });
-    // Always drain the body: an unread body left on a closing socket crashes Node 22's undici
-    // (uncaught "assert(!this.paused)"), which killed the whole crawl in CI on PR #22.
+    // Always read the body. An unread body on a connection that closes (python http.server) crashes
+    // Node 22's fetch (undici "assert(!this.paused)") and killed every CI run from 2026-11-30 on.
     await res.arrayBuffer().catch(() => {});
     return { url, status: res.status, ok: res.ok, ms: Date.now() - started, ctype: res.headers.get('content-type') || '' };
   } catch (e) {
@@ -99,8 +103,8 @@ async function scanText(url, from) {
   try {
     res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'UniCircle-QA-Crawler' } });
   } catch (e) { return; }
-  if (!res.ok) { await res.arrayBuffer().catch(() => {}); return; }
-  const text = await res.text();
+  const text = await res.text().catch(() => '');   // read even on errors (see check())
+  if (!res.ok) return;
   const kind = /\.css(\?|#|$)/i.test(url) ? 'css' : /\.(m?js)(\?|#|$)/i.test(url) ? 'js' : 'html';
   if (kind !== 'css') docs.set(url, text);   // HTML + JS carry the markup/templates the UX pass inspects
   for (const u of extract(text, url, kind)) {
@@ -160,8 +164,15 @@ async function main() {
     await scanText(stripHash(url), from);
   }
 
-  // Check every referenced URL once.
-  const urls = [...refs.keys()].sort();
+  // Check every referenced URL once. Crawling a local build (CI, laptop) checks only that build:
+  // absolute https://unicircle.eu links (canonical, og:image) would test the LIVE site instead, and
+  // All-Inkl refuses GitHub runners ("fetch failed"). --external checks them anyway.
+  let urls = [...refs.keys()].sort();
+  if (LOCAL && !EXTERNAL) {
+    const skipped = urls.filter((u) => !isSameOrigin(u));
+    urls = urls.filter(isSameOrigin);
+    if (!JSON_OUT && skipped.length) console.log(`dropped: ${skipped.length} external URLs not checked (local crawl; pass --external to check them)`);
+  }
   const results = [];
   const CONC = 8;
   for (let i = 0; i < urls.length; i += CONC) {
@@ -171,7 +182,7 @@ async function main() {
   // API liveness: probe the health endpoint on the api. sub-origin (the SPA's
   // real backend base), since /api/* calls don't live on the page origin.
   const apiBase = ORIGIN.replace('://', '://api.');
-  const apiHealth = await check(`${apiBase}/api/health`);
+  const apiHealth = LOCAL ? { status: 'skipped (local crawl)', ok: false } : await check(`${apiBase}/api/health`);
 
   const broken = results.filter((r) => !r.ok);
   const sameBroken = broken.filter((r) => isSameOrigin(r.url));
@@ -197,7 +208,7 @@ async function main() {
     };
     report('SAME-ORIGIN broken (fix these)', sameBroken);
     report('EXTERNAL broken (CDNs / third-party)', extBroken);
-    console.log(`\n🔌 Backend: ${apiBase}/api/health → [${apiHealth.status || 'ERR'}] ${apiHealth.ok ? 'healthy' : 'UNREACHABLE'}`);
+    console.log(`\n🔌 Backend: ${apiBase}/api/health → [${apiHealth.status || 'ERR'}] ${apiHealth.ok ? 'healthy' : LOCAL ? 'not probed' : 'UNREACHABLE'}`);
     console.log(`   ${apiCalls.size} distinct /api/ call paths referenced by the SPA (runtime; not link-checked).`);
 
     // UX / a11y warnings (heuristic — do not affect exit code).
