@@ -55,9 +55,10 @@
   // On: data-survey="on", or ?survey=1, or a local preview (localhost / 127.0.0.1), so the
   // team sees the questions when reviewing locally while the public page keeps them off
   // until the backend collection exists.
-  function enabled(el) {
-    const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-    return !!el && (el.dataset.survey === 'on' || local || new URLSearchParams(location.search).get('survey') === '1');
+  // Always on since 30 Nov 2026 (the answer fields are live, and the waitlist is long-form only):
+  // a missing or "off" switch must never fall back to a sign-up without the questions.
+  function enabled() {
+    return true;
   }
 
   // The shared form's own checks, so the questions only open for a sign-up it would accept.

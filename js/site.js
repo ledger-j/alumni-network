@@ -66,30 +66,15 @@
     cta.outerHTML = '<section class="uc-s-cta" id="join"><div class="uc-s-cta-inner">'
       + '<div class="uc-s-cta-copy"><div class="uc-eyebrow">Waitlist · opening in waves</div>'
       + '<h2 class="uc-serif">' + title + '</h2>'
-      + '<p>We open city by city. Tell us who you are and where you are — that’s all we need to put you on the map when your city opens.</p></div>'
+      + '<p>We open city by city. Tell us who you are, where you are and what you need — then we put you on the map when your city opens.</p></div>'
       + '<div class="uc-login-card uc-s-wl">'
-      + '<form id="site-wl" class="uc-form" novalidate>'
-      + '<div class="uc-eyebrow" style="text-align:left;">I am</div>'
-      + '<div class="uc-tabs" role="radiogroup" aria-label="I am">'
-      + '<button type="button" class="uc-tab active" data-role="alumnus" role="radio" aria-checked="true">Alumnus</button>'
-      + '<button type="button" class="uc-tab" data-role="student" role="radio" aria-checked="false">Student</button>'
-      + '<button type="button" class="uc-tab" data-role="university_staff" role="radio" aria-checked="false">University</button></div>'
-      + '<input name="email" type="email" placeholder="Email address" autocomplete="email" required class="uc-input-pill">'
-      + '<input name="city" type="text" placeholder="City (for the map)" autocomplete="address-level2" required class="uc-input-pill" maxlength="80">'
-      + '<label class="uc-s-consent"><input type="checkbox" name="consent" required><span>Email me when my spot opens. Unsubscribe any time. <a href="privacy.html">Privacy</a></span></label>'
-      + '<button class="uc-btn-dark uc-wl-submit" type="submit">Join the waitlist <span class="uc-nudge" aria-hidden="true">→</span></button>'
-      + '<p class="uc-err" role="alert" hidden></p></form>'
-      + '<div class="uc-s-done" id="site-wl-done" hidden tabindex="-1"><div class="uc-s-done-mark" aria-hidden="true">✓</div>'
-      + '<h3 class="uc-serif">You’re in the circle.</h3><p data-done-msg></p>'
-      + '<div class="uc-v2-survey" data-survey="on" hidden></div>'
-      + '<button type="button" class="uc-btn-ghost" data-share>Copy invite link</button></div>'
+      + '<div class="uc-eyebrow" style="text-align:left;">Join the waitlist</div>'
+      + '<p style="margin:12px 0 18px;">Five short questions help us open the right circles first. Takes about a minute.</p>'
+      + '<a class="uc-btn-dark uc-wl-submit" style="display:flex;justify-content:center;" href="waitlist.html?ref='
+      + encodeURIComponent(source) + '#join">Join the waitlist <span class="uc-nudge" aria-hidden="true">→</span></a>'
       + '</div></div></section>';
-    // Questions on (switch in #site-wl-done): Join hands the visitor to waitlist.html. Off: the form saves
-    // the spot itself. Must run before the mount below.
-    window.UCSurveyV2?.handoff(document.getElementById('site-wl'), document.getElementById('site-wl-done'), { source, to: 'waitlist.html#join' });
-    if (window.UCWaitlist) {
-      window.UCWaitlist.mount(document.getElementById('site-wl'), document.getElementById('site-wl-done'), { source });
-    }
+    // No short form here (30 Nov 2026): the only way onto the waitlist is the long form with the questions
+    // on waitlist.html#join; ?ref keeps this page's source tag. The server refuses a spot without answers too.
   }
 
   // ---- footer ----

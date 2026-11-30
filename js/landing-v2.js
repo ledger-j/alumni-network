@@ -74,6 +74,26 @@
     a.href = to.href;
   });
 
+  // ---- every "Join the waitlist" link (top bar, hero, footer): straight to the long form ----
+  // Jumps to the form card itself (on phones the copy sits above it) and puts the cursor in the first
+  // empty field. Also works when the URL already ends in #join, where a plain link would not move.
+  function toJoin(e) {
+    const form = $('#v2-wl-join');
+    if (!form) return;
+    if (e) e.preventDefault();
+    const menu = $('#uc-s-links');
+    if (menu) menu.classList.toggle('open', false);
+    const card = form.closest('.uc-login-card') || form;
+    const bar = $('.uc-s-navwrap');
+    card.style.scrollMarginTop = ((bar ? bar.getBoundingClientRect().height : 0) + 12) + 'px';   // clear the sticky top bar
+    card.scrollIntoView({ block: 'start', behavior: 'instant' });   // instant: the page CSS scrolls smoothly
+    const first = [...form.querySelectorAll('input[name=name], input[name=email], input[name=city]')].find((i) => !i.value.trim());
+    if (first) first.focus({ preventScroll: true });
+    if (location.hash !== '#join') history.replaceState(null, '', '#join');
+  }
+  $$('a[href="#join"]').forEach((a) => a.addEventListener('click', toJoin));
+  if (location.hash === '#join') requestAnimationFrame(() => toJoin());
+
   // ---- nav: burger, close on tap, highlight the chapter in view ----
   const burger = $('.uc-s-burger');
   const links = $('#uc-s-links');

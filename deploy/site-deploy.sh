@@ -52,11 +52,20 @@ SHA="$(git rev-parse --short "$REF")"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/src" && git archive "$REF" | tar -x -C "$WORK/src"
 
-# Web files only: no backend, tooling, docs or source images.
+# Web files only: no archive, backend, tooling, docs or source images.
 git ls-tree -r --name-only "$REF" \
   | grep -E '\.(html|css|js|json|webmanifest|png|jpe?g|webp|svg|ico|woff2?)$' \
-  | grep -v -E '^(backend|tools|deploy|docs|um-crm|HTML_front_end_MVP_new|\.github|\.claude)/' \
+  | grep -v -E '^(archive|backend|tools|deploy|docs|um-crm|HTML_front_end_MVP_new|\.github|\.claude)/' \
   > "$WORK/all"
+# Server cache rules (/.htaccess, see its header). Apache never serves it, so plan/verify read the
+# X-UC-Cache-Rules header it sets instead of the file itself.
+[ -f "$WORK/src/.htaccess" ] && echo ".htaccess" >> "$WORK/all"
+# Build step: CSS bundle, content-hash ?v= on every css/js link, per-deploy service-worker cache name.
+# Runs on the export only; the generated files are uploaded and verified like the rest.
+if [ -f "$WORK/src/tools/stamp-assets.py" ]; then
+  python3 "$WORK/src/tools/stamp-assets.py" "$WORK/src" "$SHA" > "$WORK/generated" || { echo "build step failed" >&2; exit 2; }
+  sed -n 's/^generated: //p' "$WORK/generated" >> "$WORK/all"
+fi
 if [ -f deploy/.deployignore ]; then
   tr -d '\r' < deploy/.deployignore | grep -v -E '^\s*(#|$)' > "$WORK/ignore" || true
   grep -v -x -F -f "$WORK/ignore" "$WORK/all" > "$WORK/files" || true
@@ -76,7 +85,14 @@ done < "$WORK/files" > "$WORK/want"
 # For each wanted file: "<http code> <served hash> <path>", fetched past every cache.
 fetch_live() {
   local code
+  local want_rules live_rules
   while read -r h f; do
+    if [ "$f" = ".htaccess" ]; then
+      want_rules=$(tr -d '\r' < "$WORK/src/.htaccess" | sed -n 's/^# rules-version: *\([0-9]*\).*/\1/p')
+      live_rules=$(curl -sI -H 'Cache-Control: no-cache' "$SITE_URL/?cb=$SHA$RANDOM" | tr -d '\r' | sed -n 's/^[Xx]-[Uu][Cc]-[Cc]ache-[Rr]ules: *//p')
+      if [ -n "$want_rules" ] && [ "$live_rules" = "$want_rules" ]; then echo "200 $h $h $f"; else echo "404 - $h $f"; fi
+      continue
+    fi
     code=$(curl -s -o "$WORK/got" -w '%{http_code}' -H 'Cache-Control: no-cache' "$SITE_URL/${f// /%20}?cb=$SHA$RANDOM") || true
     echo "$code $(norm < "$WORK/got") $h $f"
   done < "$WORK/want"
@@ -90,6 +106,16 @@ verify_https() {
   done < <(fetch_live)
   live_sha=$(curl -sf -H 'Cache-Control: no-cache' "$SITE_URL/deploy-version.txt?cb=$RANDOM" | sed -n 's/^commit=//p') || true
   echo "verify: $((n-bad))/$n files served over HTTPS match $REF; deploy-version.txt commit=${live_sha:-none}"
+  # Cache headers really served (only when this ref ships /.htaccess): page = no-cache, css = one year.
+  if grep -qx '.htaccess' "$WORK/files"; then
+    local cc_page cc_css css
+    css=$(grep -m1 -E '^css/.*\.css$' "$WORK/files")
+    cc_page=$(curl -sI "$SITE_URL/?cb=$RANDOM" | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: *//p')
+    cc_css=$(curl -sI "$SITE_URL/$css?cb=$RANDOM" | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: *//p')
+    echo "headers: / -> ${cc_page:-none}; /$css -> ${cc_css:-none}"
+    case "$cc_page" in *no-cache*) ;; *) echo "  FAIL page Cache-Control"; bad=$((bad+1));; esac
+    case "$cc_css" in *max-age=31536000*) ;; *) echo "  FAIL css Cache-Control"; bad=$((bad+1));; esac
+  fi
   [ "$bad" -eq 0 ] || { echo "VERIFY FAILED"; return 1; }
   if [ "$MODE" = "apply" ] && [ "$live_sha" != "$SHA" ]; then echo "VERIFY FAILED: version marker is not $SHA"; return 1; fi
   echo "VERIFIED: live serves $REF ($SHA)"
@@ -135,6 +161,7 @@ else
 fi
 echo "uploaded: $(wc -l < "$WORK/changed") files via $TRANSPORT"
 
-# No CDN in front of KAS (plain nginx), so there is no server cache to purge;
-# assets carry ?v= and the check below bypasses browser caches with a cache-buster.
+# No CDN in front of KAS (plain nginx), so there is no server cache to purge. Visitors' caches empty
+# themselves: pages are no-cache (/.htaccess), css/js links carry a new content hash, and the service
+# worker's cache name is this commit, so its activate step deletes every older cache.
 verify_https

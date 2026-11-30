@@ -2,6 +2,34 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-30 (answers verified) - Claude - claude/home-glimpse-merge (PR #22)
+- Verified on production: one synthetic sign-up through the live form on `unicircle.eu/waitlist.html#join` (student, "Other" text, two pick-several answers, note). `api.unicircle.eu` answered 200 and returned the saved row with situation, goal, obstacle ("no_reply, other: ..."), tried, commitment, sector and note exactly as sent. PocketBase only returns fields that exist in the collection, so all 7 answer fields are in the live schema and stored.
+- Needs Jean: delete the test row `50vgfhd8zv6b9j2` (email `verify-answers-...@example.invalid`, source `verify-answers-claude`); anonymous users cannot delete. Its confirmation email cannot be delivered (.invalid).
+- Unverified: alumnus and university-staff roles on production (same field names, checked locally only); confirmation email delivery to a real inbox.
+
+## 2026-11-30 (hook live) - Claude - claude/home-glimpse-merge (PR #22)
+- Changed: nothing in code. Jean copied `backend/pb_hooks/waitlist.pb.js` to LMS `/opt/unicircle/pb_hooks` (backup `waitlist.pb.js.bak` next to it). Live site = fc26c75.
+- Verified: an anonymous POST to `https://api.unicircle.eu/api/collections/waitlist/records` without the five answers gets 400 "Please answer the questions ... (missing: situation, goal, obstacle, tried, commitment)". The probe used an invalid email, so nothing could be stored even if the hook had been missing.
+- Unverified: a real long-form sign-up against production after the hook change (would leave a real row).
+- Needs a human: unchanged (PR #22 review by Jean + Maxime's OK).
+
+## 2026-11-30 (later) - Claude - claude/home-glimpse-merge (PR #22)
+- Changed: home = Maxime's whole waitlist page (hero + phone, team, how it works, for alumni, map "Tap a dot", questions) plus "What the circle offers" and "What you get". Long form ONLY: no sign-up form on the home or the topic pages any more (every Join links to `waitlist.html?ref=<source>#join`); questions always on (`uc-survey-v2.js` enabled() = true); both form modules refuse to send without the five answers; `backend/pb_hooks/waitlist.pb.js` refuses a public create without situation/goal/obstacle/tried/commitment (superusers exempt). `verify_waitlist.py` builds the collection on a fresh instance and checks the refusal.
+- Verified: local PocketBase 0.39.4 with these hooks: verify_waitlist 9/9, waitlist_answers_schema --verify 8/8, a short POST gets 400; browser: home has 0 forms, map renders, long form blocks without answers and saves all five with source landing-hero.
+- Also: every "Join the waitlist" link (waitlist.html top bar, hero, home nav/footer/benefits) jumps instantly to the long form card below the sticky bar with the cursor in the first empty field (`js/landing-v2.js` toJoin), also when the URL already ends in #join. CI: backend-gates sets `UC_MIN_ACTIVE_HOURS=0.0006` (verify_points needs it; red since 25 Nov) and verify_points expects anonymous sign-up refused (closed since 25 Nov); locally all 14 backend gates exit 0 except verify_ai (not touched).
+- Needs Jean: copy `backend/pb_hooks/waitlist.pb.js` to LMS `/opt/unicircle/pb_hooks` (production hook = Jean's step). Until then the browser guards hold, but a script or an old cached page could still save a short sign-up.
+
+## 2026-11-30 - Claude - claude/home-glimpse-merge (PR #22)
+- Changed: home (`components/landing.html`) = Maxime's glimpse design + "What the circle offers" + "What you get" + team photo; old landings moved to `archive/2026-11-old-landings/`, root copies forward to `/`, ci-static check 7 blocks links to them. Cache: new `/.htaccess` (pages no-cache, css/js 1 year, images 30 days, skips `/um50/`), `sw.js` network-first for pages and exact-URL cache for assets. Build: `tools/stamp-assets.py` runs at deploy (one CSS bundle, `?v=<hash>` on css/js, sw VERSION = commit). `deploy/site-deploy.sh` runs it, skips `archive/`, ships and checks `.htaccess` via the `X-UC-Cache-Rules` header. Images to WebP with srcset. CI tooling fixes from PR #23 merged in (mock `jev_memory`, crawler).
+- Deployed: on Jean's request straight from this branch, bypassing the PR: live = 8d8553f since 2026-11-30, VERIFIED 128/128 + cache headers. `uc-next` is BEHIND live until this PR merges: do not deploy from `uc-next` before that, or the home and cache rules revert.
+- Unverified: Lighthouse on the live new home (local build 86, old live home 82); real sign-up from the new home against `api.unicircle.eu`.
+- Needs a human: Jean reviews `sw.js`, `.htaccess` and `deploy/` (CODEOWNERS); Maxime OKs the home.
+
+## 2026-11-30 - Claude - claude/ci-gate-fix
+- Changed: CI was red on every PR since 25 Nov for three reasons, none of them the PR's own code. (1) `tools/mock-pb.mjs` had no `jev_memory` collection (added with Jev on 25 Nov), so `#profile` got a 404 and app-gate failed `profile@1440/390`; the mock now has it, owner-only list/delete like the real rule. (2) `tools/qa-crawler.mjs` left response bodies unread; on Node 22 with python http.server that crashes fetch (`assert(!this.paused)`), seen on PR #22. It now reads every body. (3) A local crawl also fetched absolute `https://unicircle.eu/...` links (canonical, og:image) from the runner, which All-Inkl refuses ("fetch failed"); a local crawl now checks only the local build (`--external` to include them) and skips the api health probe. CI no longer touches KAS or LMS.
+- Unverified: `jobs@1440` timed out once (60 s probe) on PR #21; not reproduced locally, treat as a flake if it returns.
+- Needs Jean: GitHub settings. `uc-next` branch protection has no required status check and no review, so a red PR can be merged by any writer. Add `ci` as a required check on `uc-next` (keep code-owner review for backend/deploy/.github). `main` is 70 commits behind `uc-next` and is not the default branch: retire it or fast-forward it.
+
 ## 2026-11-29 - Maxime (with Claude) - maxime/waitlist-team-section
 - Changed: `waitlist.html` gets a "Who builds this" section after the hero (team photo `assets/img/team.jpg` + short text on why alumni) and an italic line under the "For alumni" paragraph. Styles at the end of `css/uc-waitlist-glimpse.css` (`?v=20261129`). Everyone in the photo agreed to be on the site (Maxime).
 - Unverified: the "over 95,000" alumni number has no source yet (Maxime's figure). Not deployed.

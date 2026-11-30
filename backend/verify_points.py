@@ -263,9 +263,12 @@ if st == 200:
     print("  INFO signup points+ created a user with points =", rec.get("points"))
 em3 = f"vt_sign3_{users.stamp}@example.test"
 st, rec = call("POST", f"{U}", {"email": em3, "password": "Test123456!", "passwordConfirm": "Test123456!"})
-g.check("b) POSITIVE: plain signup works and starts at 0 points", st == 200 and (rec.get("points") or 0) == 0, st)
+# Public sign-up is closed since 25 Nov (users createRule = null; testers come in via #enter): refused.
+g.rejected("b) plain anonymous signup refused (sign-up closed)", st)
 if st == 200:
     users.made.append(rec["id"])
+fresh = users.make("fresh")   # a member created the supported way (superuser) starts at 0 points
+g.check("b) POSITIVE: a new member starts at 0 points", pts(fresh["id"]) == 0, pts(fresh["id"]))
 
 row = r1[0]["id"] if r1 else None
 st, _ = call("POST", LG, {"user": X["id"], "delta": 500, "reason": "session_closed", "ref": "mentorship:fake"}, X["token"])

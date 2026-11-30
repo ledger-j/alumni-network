@@ -7,6 +7,7 @@
    - an index.html script/style that sw.js SHELL does not precache (warning only for pages.css-style extras)
    - a tracked file over 2 MB (outside docs/ and assets/)
    - a private IPv4 / secret-looking token in tracked text files
+   - a page/script/style that links archive/ or a retired script, or a retired root URL that is not a forwarder
    - innerHTML assigned from a template literal with ${...} that is not wrapped in esc()/UCP.esc()/UC.esc()
    Usage: node tools/ci-static.mjs */
 import { execFileSync } from 'node:child_process';
@@ -85,6 +86,27 @@ for (const f of files.filter((x) => /^js\/.+\.js$/.test(x))) {
       if (/\.(?:name|title|bio|headline|message|body|text|note|description|city|place|label|email|content)\b/.test(expr) && !/esc\(/.test(expr)) bad(`${f}:${i + 1}`, `innerHTML with unescaped \${${expr.slice(0, 40)}} (wrap in esc() or add "// safe-html: reason")`);
     }
   });
+}
+
+// 7: retired home/landing versions stay retired (archive/2026-11-old-landings/README.md)
+//    a) nothing the site serves loads or links archive/ or an archived script;
+//    b) the retired root URLs stay short forwarders (no content creeping back in).
+const RETIRED_SCRIPTS = ['js/waitlist-v2.js', 'js/waitlist.js'];
+const RETIRED_URLS = ['landing-v2.html', 'landing-value-first-v2.html', 'waitlist-v2.html'];
+const ATTR = /(?:src|href|action)\s*=\s*["']([^"']+)["']|url\(\s*["']?([^"')]+)|(?:fetch|import)\(\s*["']([^"']+)["']/g;
+for (const f of files) {
+  if (!/\.(html|js|css)$/i.test(f) || /^(archive|docs|tools|backend|um-crm|HTML_front_end_MVP_new|\.github|\.claude)\//.test(f)) continue;
+  const src = readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of src.matchAll(ATTR)) {
+    const u = (m[1] || m[2] || m[3] || '').split(/[?#]/)[0].replace(/^(\.\/|\/)+/, '');
+    if (u.startsWith('archive/')) bad(f, `links to the archive (${u}); archived versions must not be reused`);
+    if (RETIRED_SCRIPTS.includes(u)) bad(f, `loads retired script ${u} (archived 30 Nov 2026)`);
+  }
+}
+for (const u of RETIRED_URLS) {
+  if (!existsSync(u)) continue;
+  const s = readFileSync(u, 'utf8');
+  if (s.length > 1500 || !/location\.replace\(/.test(s)) bad(u, 'retired URL must stay a short forwarder (see archive/2026-11-old-landings/README.md)');
 }
 
 for (const w of warn) console.log('warn  ' + w);

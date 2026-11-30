@@ -1,9 +1,14 @@
-/* UniCircle service worker: app-shell precache + offline fallback.
-   Bump VERSION on every deploy that changes a precached file. */
-const VERSION = 'uc-v9';
+/* UniCircle service worker: offline fallback, and a cache that never shows an old version.
+   Rules (30 Nov 2026, together with /.htaccess):
+   - Pages, components/*.html (the app's page parts), voice/*.json and the manifest: NETWORK FIRST.
+     A deploy shows on the next load; the cache is only the offline fallback.
+   - CSS, JS, images, fonts: CACHE FIRST by the FULL URL (query included). The deploy stamps every CSS/JS
+     link with ?v=<content hash> (tools/stamp-assets.py), so a changed file is a new URL and is fetched fresh.
+   - VERSION is stamped by deploy/site-deploy.sh as uc-<commit>: every deploy empties the old caches on activate. */
+const VERSION = 'uc-v10';
 const CACHE = 'unicircle-' + VERSION;
 
-// App shell: plain paths; cache-busting ?v= query strings are ignored on lookup.
+// Offline fallback set: plain paths (matched without the query only when the network is down).
 const SHELL = [
   '/index.html', '/offline.html', '/assets/img/logo-u-badge-128.png', '/assets/img/logo-u-128.png', '/assets/img/favicon-32.png',
   '/css/main.css', '/css/components.css', '/css/unicircle.css', '/css/redesign.css',
@@ -15,6 +20,7 @@ const SHELL = [
   '/js/pages/mentoring.js', '/js/pages/events.js', '/js/pages/pbl-hub.js',
   '/js/pages/jobs.js', '/js/pages/profile.js', '/js/pages/profile-deep.js', '/js/pages/profile-points.js',
   '/js/pages/benefits.js', '/js/uc-enter.js', '/js/uc-voice.js', '/css/uc-voice.css',
+  '/css/site.css', '/css/waitlist.css', '/css/v2.css', '/css/uc-waitlist-glimpse.css', '/js/uc-waitlist-glimpse.js',
   '/voice/intents.json', '/voice/responses.json'
 ];
 
@@ -45,36 +51,42 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navigations: network first, fall back to the cached shell, then the offline page.
-  if (req.mode === 'navigate') {
+  const asset = /\.(css|js|png|jpe?g|webp|gif|svg|ico|woff2?)$/i.test(url.pathname) && url.pathname !== '/sw.js';
+
+  if (!asset) {
+    // Pages and data: network first; keep a copy for offline; offline: that copy, the shell, or the offline page.
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok && url.pathname === '/') caches.open(CACHE).then((c) => c.put('/index.html', res.clone()));
+          if (res.ok && res.type === 'basic') {
+            const key = req.mode === 'navigate' && url.pathname === '/' ? '/index.html' : req;
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(key, copy));
+          }
           return res;
         })
         .catch(() =>
-          (url.pathname === '/' || url.pathname === '/index.html'
-            ? caches.match('/index.html')
-            : Promise.resolve(undefined)
-          ).then((shell) => shell || caches.match('/offline.html'))
+          caches.match(req, { ignoreSearch: true }).then((hit) => {
+            if (hit) return hit;
+            if (req.mode !== 'navigate') return Response.error();
+            return caches.match('/index.html').then((shell) =>
+              (url.pathname === '/' || url.pathname === '/index.html') && shell ? shell : caches.match('/offline.html'));
+          })
         )
     );
     return;
   }
 
-  // Static assets: cache first, refresh in the background (stale-while-revalidate).
+  // Assets: exact URL from the cache, else the network (stored for next time). Offline: any cached copy of that path.
   event.respondWith(
     caches.open(CACHE).then((cache) =>
-      cache.match(req, { ignoreSearch: true }).then((hit) => {
-        const refresh = fetch(req)
-          .then((res) => {
-            if (res.ok && res.type === 'basic') cache.put(req, res.clone());
-            return res;
-          })
-          .catch(() => hit);
-        return hit || refresh;
-      })
+      cache.match(req).then((hit) => hit || fetch(req)
+        .then((res) => {
+          if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+          return res;
+        })
+        .catch(() => cache.match(req, { ignoreSearch: true }).then((old) => old || Response.error()))
+      )
     )
   );
 });

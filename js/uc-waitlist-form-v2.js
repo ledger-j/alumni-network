@@ -28,6 +28,8 @@
     return api.replace(/\/$/, '');
   }
 
+  const REQUIRED = ['situation', 'goal', 'obstacle', 'tried', 'commitment'];   // the five questions
+
   function mount(form, done, opts) {
     if (!form || form.dataset.wlMounted) return;
     form.dataset.wlMounted = '1';
@@ -94,6 +96,14 @@
         source: SOURCE,
       };
       if (opts.extra) Object.assign(body, opts.extra(role));   // V2: the answers, same request
+      // Long form only (30 Nov 2026): no spot without the five answers. The server refuses it too
+      // (backend/pb_hooks/waitlist.pb.js); this check just says so before the request.
+      if (!REQUIRED.every((k) => String(body[k] || '').trim())) {
+        const q = form.querySelector('.uc-v2-inline-q');
+        if (q && !q.hidden) return showErr('Please answer the questions above to secure your spot.');
+        location.href = 'waitlist.html?ref=' + encodeURIComponent(SOURCE) + '#join';
+        return;
+      }
       if (body.grad_year && !/^\d{4}$/.test(body.grad_year)) { f.grad_year.focus(); return showErr('Graduation year should look like 2018.'); }
 
       if (btn) { btn.disabled = true; btn.textContent = 'Joining…'; }
