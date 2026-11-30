@@ -20,6 +20,20 @@ onBootstrap((e) => {
   }
 });
 
+// 1b) Long form only (30 Nov 2026): a public sign-up must carry the five answers from waitlist.html#join.
+//     A request without them (an old short form, a script, a cached page) is refused, so no spot is
+//     ever saved from email + city alone. Superusers (admin imports, the verify scripts' clean-up) are exempt.
+onRecordCreateRequest((e) => {
+  if (!e.hasSuperuserAuth()) {
+    const missing = ["situation", "goal", "obstacle", "tried", "commitment"]
+      .filter((k) => !String(e.record.get(k) || "").trim());
+    if (missing.length) {
+      throw new BadRequestError("Please answer the questions on unicircle.eu/waitlist.html to join the waitlist (missing: " + missing.join(", ") + ").");
+    }
+  }
+  e.next();
+}, "waitlist");
+
 // 2) Every new signup gets a server-generated token (overrides anything sent).
 onRecordCreate((e) => {
   e.record.set("unsub_token", $security.randomString(40));

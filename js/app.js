@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const pageCache = {};
   async function fetchPage(name) {
     if (pageCache[name] != null) return pageCache[name];
-    const res = await fetch(routes[name] + '?v=16');
+    const res = await fetch(routes[name] + '?v=17');
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const html = await res.text();
     pageCache[name] = html;
@@ -379,20 +379,13 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // --- Waitlist is the hero action; sign-in is a quiet link for members ---
-    // Questions on (switch in #lp-wl-done): Join hands the visitor to waitlist.html. Off: the form saves
-    // the spot itself. Must run before the mount below.
-    window.UCSurveyV2?.handoff(document.getElementById('lp-wl'), document.getElementById('lp-wl-done'), { source: 'landing', to: 'waitlist.html#join' });
-    window.UCWaitlist?.mount(document.getElementById('lp-wl'), document.getElementById('lp-wl-done'), { source: 'landing' });
-    document.getElementById('lp-wl-signin')?.addEventListener('click', (e) => { e.preventDefault(); openSignin(); });
-    const toWaitlist = (e) => {
-      e.preventDefault();
-      const card = document.getElementById('lp-waitlist');
-      card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => card?.querySelector('input[name=email]')?.focus({ preventScroll: true }), 400);
-    };
-    document.getElementById('lp-nav-join')?.addEventListener('click', toWaitlist);
-    document.querySelectorAll('a[href="#lp-waitlist"], .uc-lp-cta').forEach((a) => a.addEventListener('click', toWaitlist));
+    // --- No sign-up form on the home (30 Nov 2026): every "Join" link opens waitlist.html#join, the long
+    // form with the questions, the only way onto the waitlist. In-page jumps are buttons (data-scroll),
+    // because the URL hash belongs to this router.
+    appViewport.querySelectorAll('[data-scroll]').forEach((b) => b.addEventListener('click', () => {
+      document.getElementById(b.dataset.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    mountLandingMap(appViewport);
 
     // Constellation particle field behind the hero, and the phone example's pause control
     mountConstellation(document.getElementById('lp-constellation'), 340);
@@ -402,6 +395,40 @@ document.addEventListener('DOMContentLoaded', () => {
   /* Paper-side constellation (landing hero, feed ribbon) = the shared engine with
      its defaults. Several can run at once; each cleans up when its canvas leaves the DOM. */
   let _ribbonFx = null;
+  // The home's map preview (Maxime's "Tap a dot", sample data only): same engine as waitlist.html.
+  function mountLandingMap(root) {
+    const el = root.querySelector('#v2-map');
+    const panel = root.querySelector('#v2-map-panel');
+    if (!el || !panel || !window.UCMap || !window.L) return;
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const map = window.UCMap.create(el, {
+      layers: ['alumni'], zoom: el.clientWidth < 520 ? 3 : 4,
+      onSelect(b) {
+        const n = b.people.length;
+        const where = (b.area ? b.area + ', ' : '') + b.city;
+        if (b.layer === 'students') {
+          panel.innerHTML = '<div class="uc-eyebrow"><span class="uc-s-dot blue"></span>Students · sample</div>'
+            + '<h3 class="uc-serif">' + esc(where) + '</h3><p><b>' + n + '</b> from <b>' + esc(b.tutorial) + '</b> here this term.</p>';
+        } else {
+          const mentors = b.people.filter((x) => x.mentor).length;
+          panel.innerHTML = '<div class="uc-eyebrow"><span class="uc-s-dot red"></span>Alumni · sample</div>'
+            + '<h3 class="uc-serif">' + esc(where) + '</h3><p><b>' + n + '</b> ' + (n === 1 ? 'alumnus' : 'alumni')
+            + ' in this neighbourhood' + (mentors ? ', <b>' + mentors + '</b> open to mentoring' : '') + '.</p>';
+        }
+      },
+    });
+    if (!map) return;
+    map.setPoints(window.UCMap.samplePoints());
+    const btns = [...root.querySelectorAll('#v2-map-layers [data-layer]')];
+    btns.forEach((b) => b.addEventListener('click', () => {
+      btns.forEach((x) => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); });
+      map.setLayers(b.dataset.layer === 'both' ? ['alumni', 'students'] : [b.dataset.layer]);
+    }));
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { map.invalidate(); o.disconnect(); } }).observe(el);
+    }
+  }
+
   function mountConstellation(canvas, count, palette) {
     if (!canvas || !window.UCConstellation) return null;
     const opts = { count: count };

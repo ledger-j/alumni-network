@@ -90,6 +90,11 @@
       };
       if (body.grad_year && !/^\d{4}$/.test(body.grad_year)) { f.grad_year.focus(); return showErr('Graduation year should look like 2018.'); }
 
+      // Long form only (30 Nov 2026): this short V1 form never saves a spot. It sends the visitor to the
+      // long form with the questions (waitlist.html#join); the server refuses a spot without answers too.
+      location.href = 'waitlist.html?ref=' + encodeURIComponent(SOURCE) + '#join';
+      return;
+      // eslint-disable-next-line no-unreachable
       if (btn) { btn.disabled = true; btn.textContent = 'Joining…'; }
       try {
         const res = await fetch(apiBase() + '/api/collections/waitlist/records', {

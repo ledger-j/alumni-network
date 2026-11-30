@@ -34,16 +34,27 @@ def anon(method, path, body=None):
         return e.code, {}
 
 ws.ensure_token()
+# Fresh test instance (CI backend-gates, a local throwaway PocketBase): build the waitlist with its answer
+# fields first. Only when the collection is missing, so an existing (production) schema is never touched.
+if ws.req("GET", "/api/collections/waitlist")[0] == 404:
+    ws.main()
+    import waitlist_answers_schema
+    waitlist_answers_schema.main()
 tag = f"verify-{int(time.time())}"
 mail = f"{tag}@example.invalid"
 row = {"email": mail, "name": "Verify Bot", "role": "student", "city": "Testville",
-       "interests": ["student_exchange"], "consent": True, "source": tag}
+       "interests": ["student_exchange"], "consent": True, "source": tag,
+       "situation": "master", "goal": "internship", "obstacle": "no_reply", "tried": "linkedin", "commitment": "prepare"}
 
 st, created = anon("POST", "/api/collections/waitlist/records", row)
 check(st == 200 and created.get("id"), "anonymous join with consent → 200")
 
 st, _ = anon("POST", "/api/collections/waitlist/records", {**row, "email": "x" + mail, "consent": False})
 check(st == 400, f"join without consent refused (got {st})")
+
+st, _ = anon("POST", "/api/collections/waitlist/records", {**row, "email": "short" + mail,
+              **{k: "" for k in ("situation", "goal", "obstacle", "tried", "commitment")}})
+check(st == 400, f"short-form join (no answers) refused (got {st})")
 
 st, _ = anon("POST", "/api/collections/waitlist/records", {**row, "email": mail.upper()})
 check(st == 400, f"duplicate email (case-insensitive) refused (got {st})")

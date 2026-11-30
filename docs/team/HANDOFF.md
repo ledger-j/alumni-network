@@ -2,6 +2,11 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-30 (later) - Claude - claude/home-glimpse-merge (PR #22)
+- Changed: home = Maxime's whole waitlist page (hero + phone, team, how it works, for alumni, map "Tap a dot", questions) plus "What the circle offers" and "What you get". Long form ONLY: no sign-up form on the home or the topic pages any more (every Join links to `waitlist.html?ref=<source>#join`); questions always on (`uc-survey-v2.js` enabled() = true); both form modules refuse to send without the five answers; `backend/pb_hooks/waitlist.pb.js` refuses a public create without situation/goal/obstacle/tried/commitment (superusers exempt). `verify_waitlist.py` builds the collection on a fresh instance and checks the refusal.
+- Verified: local PocketBase 0.39.4 with these hooks: verify_waitlist 9/9, waitlist_answers_schema --verify 8/8, a short POST gets 400; browser: home has 0 forms, map renders, long form blocks without answers and saves all five with source landing-hero.
+- Needs Jean: copy `backend/pb_hooks/waitlist.pb.js` to LMS `/opt/unicircle/pb_hooks` (production hook = Jean's step). Until then the browser guards hold, but a script or an old cached page could still save a short sign-up.
+
 ## 2026-11-30 - Claude - claude/home-glimpse-merge (PR #22)
 - Changed: home (`components/landing.html`) = Maxime's glimpse design + "What the circle offers" + "What you get" + team photo; old landings moved to `archive/2026-11-old-landings/`, root copies forward to `/`, ci-static check 7 blocks links to them. Cache: new `/.htaccess` (pages no-cache, css/js 1 year, images 30 days, skips `/um50/`), `sw.js` network-first for pages and exact-URL cache for assets. Build: `tools/stamp-assets.py` runs at deploy (one CSS bundle, `?v=<hash>` on css/js, sw VERSION = commit). `deploy/site-deploy.sh` runs it, skips `archive/`, ships and checks `.htaccess` via the `X-UC-Cache-Rules` header. Images to WebP with srcset. CI tooling fixes from PR #23 merged in (mock `jev_memory`, crawler).
 - Deployed: on Jean's request straight from this branch, bypassing the PR: live = 8d8553f since 2026-11-30, VERIFIED 128/128 + cache headers. `uc-next` is BEHIND live until this PR merges: do not deploy from `uc-next` before that, or the home and cache rules revert.
