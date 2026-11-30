@@ -2,6 +2,12 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-30 - Claude - claude/home-glimpse-merge (PR #22)
+- Changed: home (`components/landing.html`) = Maxime's glimpse design + "What the circle offers" + "What you get" + team photo; old landings moved to `archive/2026-11-old-landings/`, root copies forward to `/`, ci-static check 7 blocks links to them. Cache: new `/.htaccess` (pages no-cache, css/js 1 year, images 30 days, skips `/um50/`), `sw.js` network-first for pages and exact-URL cache for assets. Build: `tools/stamp-assets.py` runs at deploy (one CSS bundle, `?v=<hash>` on css/js, sw VERSION = commit). `deploy/site-deploy.sh` runs it, skips `archive/`, ships and checks `.htaccess` via the `X-UC-Cache-Rules` header. Images to WebP with srcset. `tools/qa-crawler.mjs` now drains every response body (Node 22 crash).
+- Deployed: on Jean's request straight from this branch, bypassing the PR: live = 8d8553f since 2026-11-30, VERIFIED 128/128 + cache headers. `uc-next` is BEHIND live until this PR merges: do not deploy from `uc-next` before that, or the home and cache rules revert.
+- Unverified: Lighthouse on the live new home (local build 86, old live home 82); real sign-up from the new home against `api.unicircle.eu`.
+- Needs a human: Jean reviews `sw.js`, `.htaccess` and `deploy/` (CODEOWNERS); Maxime OKs the home.
+
 ## 2026-11-29 - Maxime (with Claude) - maxime/waitlist-team-section
 - Changed: `waitlist.html` gets a "Who builds this" section after the hero (team photo `assets/img/team.jpg` + short text on why alumni) and an italic line under the "For alumni" paragraph. Styles at the end of `css/uc-waitlist-glimpse.css` (`?v=20261129`). Everyone in the photo agreed to be on the site (Maxime).
 - Unverified: the "over 95,000" alumni number has no source yet (Maxime's figure). Not deployed.

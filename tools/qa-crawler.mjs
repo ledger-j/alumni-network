@@ -83,6 +83,9 @@ async function check(url) {
   try {
     // GET (not HEAD — some static/CDN hosts and PocketBase mishandle HEAD).
     const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'UniCircle-QA-Crawler' } });
+    // Always drain the body: an unread body left on a closing socket crashes Node 22's undici
+    // (uncaught "assert(!this.paused)"), which killed the whole crawl in CI on PR #22.
+    await res.arrayBuffer().catch(() => {});
     return { url, status: res.status, ok: res.ok, ms: Date.now() - started, ctype: res.headers.get('content-type') || '' };
   } catch (e) {
     return { url, status: 0, ok: false, ms: Date.now() - started, error: String(e.message || e) };
@@ -96,7 +99,7 @@ async function scanText(url, from) {
   try {
     res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'UniCircle-QA-Crawler' } });
   } catch (e) { return; }
-  if (!res.ok) return;
+  if (!res.ok) { await res.arrayBuffer().catch(() => {}); return; }
   const text = await res.text();
   const kind = /\.css(\?|#|$)/i.test(url) ? 'css' : /\.(m?js)(\?|#|$)/i.test(url) ? 'js' : 'html';
   if (kind !== 'css') docs.set(url, text);   // HTML + JS carry the markup/templates the UX pass inspects
