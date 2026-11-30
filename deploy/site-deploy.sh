@@ -90,8 +90,6 @@ fetch_live() {
     if [ "$f" = ".htaccess" ]; then
       want_rules=$(tr -d '\r' < "$WORK/src/.htaccess" | sed -n 's/^# rules-version: *\([0-9]*\).*/\1/p')
       live_rules=$(curl -sI -H 'Cache-Control: no-cache' "$SITE_URL/?cb=$SHA$RANDOM" | tr -d '\r' | sed -n 's/^[Xx]-[Uu][Cc]-[Cc]ache-[Rr]ules: *//p')
-      live_rules=$(curl -sI -H 'Cache-Control: no-cache' "$SITE_URL/?cb=$SHA$RANDOM" | tr -d '
-' | sed -n 's/^[Xx]-[Uu][Cc]-[Cc]ache-[Rr]ules: *//p')
       if [ -n "$want_rules" ] && [ "$live_rules" = "$want_rules" ]; then echo "200 $h $h $f"; else echo "404 - $h $f"; fi
       continue
     fi
