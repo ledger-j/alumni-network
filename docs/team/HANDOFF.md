@@ -2,6 +2,11 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-11-30 (answers verified) - Claude - claude/home-glimpse-merge (PR #22)
+- Verified on production: one synthetic sign-up through the live form on `unicircle.eu/waitlist.html#join` (student, "Other" text, two pick-several answers, note). `api.unicircle.eu` answered 200 and returned the saved row with situation, goal, obstacle ("no_reply, other: ..."), tried, commitment, sector and note exactly as sent. PocketBase only returns fields that exist in the collection, so all 7 answer fields are in the live schema and stored.
+- Needs Jean: delete the test row `50vgfhd8zv6b9j2` (email `verify-answers-...@example.invalid`, source `verify-answers-claude`); anonymous users cannot delete. Its confirmation email cannot be delivered (.invalid).
+- Unverified: alumnus and university-staff roles on production (same field names, checked locally only); confirmation email delivery to a real inbox.
+
 ## 2026-11-30 (hook live) - Claude - claude/home-glimpse-merge (PR #22)
 - Changed: nothing in code. Jean copied `backend/pb_hooks/waitlist.pb.js` to LMS `/opt/unicircle/pb_hooks` (backup `waitlist.pb.js.bak` next to it). Live site = fc26c75.
 - Verified: an anonymous POST to `https://api.unicircle.eu/api/collections/waitlist/records` without the five answers gets 400 "Please answer the questions ... (missing: situation, goal, obstacle, tried, commitment)". The probe used an invalid email, so nothing could be stored even if the hook had been missing.
