@@ -44,6 +44,9 @@ Collection `alumni_roster`, **server only** (no API rule; only the office routes
   The hash is used to match members and to skip duplicates; no output ever contains the email or the hash.
 - **Status per row:** `member` (email hash equals a member's email) · `possible` (same name, and same year when both have one)
   · `new`. Duplicates (same email hash, or same name + programme + year without email) are skipped, inside the file and against the roster.
+  Each row gets a `dedup_key` (the email hash, or a SHA-256 of name|programme|year) with a UNIQUE index, and one import
+  runs in one write transaction, so parallel imports cannot store a person twice or pass the 50,000-row cap.
+  Cells must be text (a number is fine for the year); invisible and direction-changing characters are removed.
 - **Result:** received / added / members / possible / duplicates / unusable, with the CSV line number of each unusable row (first 20).
 - **Search and remove:** `GET roster?status=&q=&page=`, `GET roster/summary` (totals and coverage %), `POST roster/{id}/remove`.
 
@@ -52,6 +55,11 @@ Before importing real alumni data the university and UniCircle need a data proce
 Tests: `backend/verify_supporter_roster.py` (66 checks: 401/403 + audit on every new route, member attacks on the
 request, 10 parallel requests = one open, 10 parallel decisions = one winner, roster counts, dedup, re-import adds 0,
 no email or hash in any output, members cannot read `alumni_roster`, the database holds only 64-hex hashes).
+`backend/verify_attack_waveg.py` (85 executed attacks from a fresh-context attacker: privilege, data exposure, input,
+parallel imports and decisions, logic).
+
+Known and accepted for now: an office admin can tell whether an address belongs to a member (import it, see
+`members: 1`), and can grant supporter to themself (audited). Both need the office role, which only a superuser gives.
 
 ## Audit
 Every office call, refused ones included, is a row in `agent_audit` with the note `office:<member id> …`.

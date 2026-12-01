@@ -427,7 +427,11 @@ H.supporterDecide = function (e) {
   if (ID_RE.test(id)) { try { rq = $app.findRecordById("supporter_requests", id); } catch (_) { rq = null; } }
   if (!rq) return send(e, 404, err(404, "No request with this id."), "supporter request " + cut(id, 30));
   const body = e.requestInfo().body || {};
-  const decision = String(body.decision || "");
+  // Strings only: String(["grant"]) would read as "grant" (attack 2026-12-01).
+  if (typeof body.decision !== "string" || (body.resolution != null && typeof body.resolution !== "string")) {
+    return send(e, 400, err(400, "decision must be grant or decline."), "decide " + id + ": bad type");
+  }
+  const decision = body.decision;
   const resolution = String(body.resolution || "").trim();
   if (decision !== "grant" && decision !== "decline") return send(e, 400, err(400, "decision must be grant or decline."), "decide " + id + ": bad decision");
   if (resolution.length > 300 || (decision === "decline" && !resolution)) {
@@ -481,7 +485,15 @@ const ROSTER_BATCH_MAX = 500;    // rows per import call (the page sends bigger 
 const ROSTER_TOTAL_MAX = 50000;  // rows in the roster altogether
 const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 
-function norm(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
+// Roster cells: strings (numbers allowed, e.g. a year); format characters (zero-width, RTL override) removed,
+// so a name can be neither invisible nor displayed reversed. Anything else (object, list, true) = invalid.
+function cell(v) {
+  if (v == null) return "";
+  if (typeof v === "number" && isFinite(v)) v = String(v);
+  if (typeof v !== "string") return null;
+  return v.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g, "").replace(/\s+/g, " ").trim();
+}
+function norm(s) { const c = cell(s); return c == null ? "" : c; }
 
 function rosterOut(r, cache) {
   return {
@@ -506,10 +518,6 @@ H.rosterImport = function (e) {
     return send(e, 400, err(400, "rows must be a list of 1-" + ROSTER_BATCH_MAX + " rows."), "roster import: bad rows");
   }
   const batch = cut(norm(body.batch), 60);
-  const have = $app.countRecords("alumni_roster");
-  if (have + rows.length > ROSTER_TOTAL_MAX) {
-    return send(e, 400, err(400, "The roster holds at most " + ROSTER_TOTAL_MAX + " rows (now " + have + ")."), "roster import: full");
-  }
   // Member e-mail hashes, computed once per call (emails never leave this function).
   const memberByHash = {};
   const us = arrayOf(new DynamicModel({ id: "", email: "" }));
@@ -518,10 +526,18 @@ H.rosterImport = function (e) {
 
   const col = $app.findCollectionByNameOrId("alumni_roster");
   const out = { received: rows.length, added: 0, members: 0, possible: 0, duplicates: 0, invalid: 0, errors: [] };
+  let full = -1;
+  // One write transaction per call: the cap check and the dedup see every row of a parallel import
+  // (attack 2026-12-01: 6 parallel imports of the same 20 rows stored 40-97). The UNIQUE index on
+  // dedup_key is the second lock.
+  $app.runInTransaction((tx) => {
+  const have = tx.countRecords("alumni_roster");
+  if (have + rows.length > ROSTER_TOTAL_MAX) { full = have; return; }
   const seen = {};
   const bad = (i, msg) => { out.invalid++; if (out.errors.length < 20) out.errors.push({ row: i + 1, message: msg }); };
   rows.forEach((raw, i) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad(i, "not a row");
+    if (["name", "email", "programme", "city", "grad_year"].some((k) => cell(raw[k]) == null)) return bad(i, "values must be text");
     const name = norm(raw.name);
     const email = norm(raw.email).toLowerCase();
     const programme = norm(raw.programme), city = norm(raw.city);
@@ -532,20 +548,20 @@ H.rosterImport = function (e) {
     if (gyRaw !== "" && !(String(gy) === gyRaw && gy >= 1950 && gy <= 2100)) return bad(i, "grad_year must be a year 1950-2100");
     if (programme.length > 120 || city.length > 80) return bad(i, "programme <= 120 and city <= 80 characters");
     const hash = email ? $security.sha256(email) : "";
-    const key = hash || ("n:" + name.toLowerCase() + "|" + programme.toLowerCase() + "|" + gy);
+    const key = hash || $security.sha256("n:" + name.toLowerCase() + "|" + programme.toLowerCase() + "|" + gy);
     if (seen[key]) { out.duplicates++; return; }
     seen[key] = 1;
-    const dup = hash
-      ? $app.countRecords("alumni_roster", $dbx.exp("email_hash = {:h}", { h: hash }))
-      : $app.countRecords("alumni_roster", $dbx.exp("email_hash = '' AND lower(name) = {:n} AND lower(programme) = {:p} AND grad_year = {:g}",
-        { n: name.toLowerCase(), p: programme.toLowerCase(), g: gy }));
+    const dup = tx.countRecords("alumni_roster", $dbx.exp("dedup_key = {:k}", { k: key }))
+      || (hash ? tx.countRecords("alumni_roster", $dbx.exp("email_hash = {:h}", { h: hash }))
+        : tx.countRecords("alumni_roster", $dbx.exp("email_hash = '' AND lower(name) = {:n} AND lower(programme) = {:p} AND grad_year = {:g}",
+          { n: name.toLowerCase(), p: programme.toLowerCase(), g: gy })));
     if (dup) { out.duplicates++; return; }
     let status = "new", member = hash ? (memberByHash[hash] || "") : "";
     if (member) status = "member";
     else {
       const m = new DynamicModel({ id: "" });
       try {
-        $app.db().newQuery("SELECT id FROM users WHERE lower(name) = {:n} AND ({:g} = 0 OR grad_year = {:g}) LIMIT 1")
+        tx.db().newQuery("SELECT id FROM users WHERE lower(name) = {:n} AND ({:g} = 0 OR grad_year = {:g}) LIMIT 1")
           .bind({ n: name.toLowerCase(), g: gy }).one(m);
         if (m.id) { status = "possible"; member = m.id; }
       } catch (_) { /* no row */ }
@@ -553,6 +569,7 @@ H.rosterImport = function (e) {
     const r = new Record(col);
     r.set("name", name);
     r.set("email_hash", hash);
+    r.set("dedup_key", key);
     r.set("email_domain", email ? cut(email.split("@")[1], 80) : "");
     r.set("programme", programme);
     r.set("grad_year", gy);
@@ -561,11 +578,13 @@ H.rosterImport = function (e) {
     if (member) r.set("member", member);
     r.set("batch", batch);
     r.set("imported_by", e.auth.id);
-    $app.save(r);
+    tx.save(r);
     out.added++;
     if (status === "member") out.members++;
     if (status === "possible") out.possible++;
   });
+  });
+  if (full >= 0) return send(e, 400, err(400, "The roster holds at most " + ROSTER_TOTAL_MAX + " rows (now " + full + ")."), "roster import: full");
   return send(e, 200, out, "roster import batch=" + batch + " received=" + out.received + " added=" + out.added
     + " members=" + out.members + " possible=" + out.possible + " dup=" + out.duplicates + " invalid=" + out.invalid);
 };

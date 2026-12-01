@@ -560,8 +560,10 @@ upsert("alumni_roster", {
     "name": "alumni_roster", "type": "base",
     "listRule": None, "viewRule": None, "createRule": None, "updateRule": None, "deleteRule": None,
     "indexes": ["CREATE INDEX idx_roster_hash ON alumni_roster (`email_hash`)",
-                "CREATE INDEX idx_roster_status ON alumni_roster (`status`, `created`)"],
-    "fields": [text("name", True, 120), text("email_hash", False, 64), text("email_domain", False, 80),
+                "CREATE INDEX idx_roster_status ON alumni_roster (`status`, `created`)",
+                # dedup_key = email hash, or SHA-256 of name|programme|year: a parallel import cannot store a row twice
+                "CREATE UNIQUE INDEX idx_roster_dedup ON alumni_roster (`dedup_key`) WHERE `dedup_key` != ''"],
+    "fields": [text("name", True, 120), text("email_hash", False, 64), text("dedup_key", False, 64), text("email_domain", False, 80),
                text("programme", False, 120), number("grad_year", 0, 2100, True), text("city", False, 80),
                SELECT("status", ["new", "member", "possible"]), relation("member", USERS_ID, False, False),
                text("batch", False, 60), relation("imported_by", USERS_ID, False, False), created()],
