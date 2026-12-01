@@ -46,6 +46,8 @@
   for (const el of all) {
     if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    // (Project fix: text inside a hidden ancestor, e.g. the closed More sheet, is not rendered; skip it.)
+    if (!el.getClientRects().length) continue;
     const bg = bgOf(el); if (!bg) continue;
     const L1 = lum(rgb(cs.color)), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
     const large = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && +cs.fontWeight >= 700);
