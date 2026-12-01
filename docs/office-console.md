@@ -21,6 +21,38 @@ who is in it by programme and year, the report queue, post moderation, announcem
 | Announcement | `POST announcements` | Posted in the feed under the office member's own name, `kind = announcement` (pinned notice). Members cannot post that kind themselves. |
 | Export | `GET members` (JSON), `GET members.csv` | Columns: id, name, headline, location, programme, grad_year, tutorial_group, role, mentor, supporter, created. **No email addresses, phone numbers or secrets.** Cells starting with `= + - @` get a leading `'` so a spreadsheet never runs them as formulas. At most 20,000 rows. |
 
+## Supporters (M6, Wave G)
+Supporter = the server-owned flag `users.supporter`. Supporters see classmates by name on events and read
+extended profiles shared with supporters only. **No payment in the app:** the office sends an invoice and switches it on.
+
+| Step | Where | Route / rule |
+|---|---|---|
+| Member asks | own profile, card "Supporter" (`js/pages/profile-supporter.js`) | create in `supporter_requests` (note ≤ 500 characters). Hook `uc_supporter.pb.js`: members only, not when already a supporter, one open request per member (also a partial UNIQUE index). The member cannot set `status` or `resolution`. |
+| Office decides | console, "Supporter requests" | `GET supporter-requests?status=open\|granted\|declined\|all`, `POST supporter-requests/{id}/decide` `{decision: grant\|decline, resolution}`. Decline needs a reason. Decided once (second try = 409). |
+| Office sets it directly | console, "Current supporters" → End support | `GET supporters?q=`, `POST members/{id}/supporter` `{supporter: true\|false, note}`. Closes an open request. |
+
+The member gets a notification in both cases ("You are now a UniCircle supporter. Thank you!" or the reason).
+
+## Alumni roster: import and dedup (M7, Wave G)
+The office's own list of alumni (from the university's records), compared with who is already a member.
+Collection `alumni_roster`, **server only** (no API rule; only the office routes read it).
+
+- **Import** (`POST roster/import`, `{rows: [...], batch}`): CSV file (≤ 5 MB) or pasted text in the console.
+  Header row required, with a `name` column; also read: email/e-mail, programme/program, grad_year/year/graduation year, city.
+  Comma or semicolon, quotes, BOM handled. The browser sends 500 rows per call; total roster cap 50,000.
+- **No email address is stored.** Only `sha256(lowercased email)` and the domain (e.g. `maastrichtuniversity.nl`).
+  The hash is used to match members and to skip duplicates; no output ever contains the email or the hash.
+- **Status per row:** `member` (email hash equals a member's email) · `possible` (same name, and same year when both have one)
+  · `new`. Duplicates (same email hash, or same name + programme + year without email) are skipped, inside the file and against the roster.
+- **Result:** received / added / members / possible / duplicates / unusable, with the CSV line number of each unusable row (first 20).
+- **Search and remove:** `GET roster?status=&q=&page=`, `GET roster/summary` (totals and coverage %), `POST roster/{id}/remove`.
+
+Before importing real alumni data the university and UniCircle need a data processing agreement (DPA).
+
+Tests: `backend/verify_supporter_roster.py` (66 checks: 401/403 + audit on every new route, member attacks on the
+request, 10 parallel requests = one open, 10 parallel decisions = one winner, roster counts, dedup, re-import adds 0,
+no email or hash in any output, members cannot read `alumni_roster`, the database holds only 64-hex hashes).
+
 ## Audit
 Every office call, refused ones included, is a row in `agent_audit` with the note `office:<member id> …`.
 Superusers read it in the admin UI or through the agent API (`GET /api/uc/agent/audit`).
@@ -36,7 +68,7 @@ If the realtime connection fails, the old 60-second poll takes over.
 with formulas neutralised, hide/unhide, resolve + 409, 10 parallel resolves = exactly one winner, announcement author, audit incl. office:anonymous, realtime delivery and isolation).
 
 ## Switching it on in production (Jean)
-1. Run `init_schema.py` against production (adds `office_admin`).
-2. Copy `uc_office.pb.js` and the new `uc_agent_lib.js` to `/opt/unicircle/pb_hooks`, restart PocketBase.
+1. Run `init_schema.py` against production (adds `office_admin`; Wave G adds `supporter_requests` and `alumni_roster`).
+2. Copy `uc_office.pb.js`, `uc_supporter.pb.js` and the new `uc_agent_lib.js` to `/opt/unicircle/pb_hooks`, restart PocketBase.
 3. Set `office_admin` for each office staff member in the admin UI.
 4. Deploy the site (drift check first).

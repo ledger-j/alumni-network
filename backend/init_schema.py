@@ -537,6 +537,36 @@ upsert("agent_audit", {
                text("ip", False, 64), text("agent", False, 120), text("note", False, 300), created()],
 })
 
+# supporter_requests (M6): a member asks to become a supporter; the alumni office grants or declines it in the
+# console (/api/uc/office/supporter-requests, uc_agent_lib.js). Payment is manual (invoice by the office), never
+# in the app. Members see and create only their own; status/resolution are server-owned; one open request at a time
+# (uc_supporter.pb.js).
+upsert("supporter_requests", {
+    "name": "supporter_requests", "type": "base",
+    "listRule": "user = @request.auth.id", "viewRule": "user = @request.auth.id",
+    "createRule": ("user = @request.auth.id && @request.body.status:isset = false"
+                   " && @request.body.resolution:isset = false"),
+    "updateRule": None, "deleteRule": None,
+    "indexes": ["CREATE INDEX idx_supreq_status ON supporter_requests (`status`, `created`)",
+                "CREATE UNIQUE INDEX idx_supreq_one_open ON supporter_requests (`user`) WHERE `status` = 'open'"],
+    "fields": [relation("user", USERS_ID, True, True), text("message", False, 500),
+               SELECT("status", ["open", "granted", "declined"]), text("resolution", False, 300), created(), updated()],
+})
+
+# alumni_roster (M7): the alumni office's own list of graduates, imported in the console to see coverage
+# (who is already a member) and duplicates. Server-only (no API rules): read and written by the office routes.
+# NO email is stored: only a SHA-256 of the lower-cased address (for dedup and member matching) and its domain.
+upsert("alumni_roster", {
+    "name": "alumni_roster", "type": "base",
+    "listRule": None, "viewRule": None, "createRule": None, "updateRule": None, "deleteRule": None,
+    "indexes": ["CREATE INDEX idx_roster_hash ON alumni_roster (`email_hash`)",
+                "CREATE INDEX idx_roster_status ON alumni_roster (`status`, `created`)"],
+    "fields": [text("name", True, 120), text("email_hash", False, 64), text("email_domain", False, 80),
+               text("programme", False, 120), number("grad_year", 0, 2100, True), text("city", False, 80),
+               SELECT("status", ["new", "member", "possible"]), relation("member", USERS_ID, False, False),
+               text("batch", False, 60), relation("imported_by", USERS_ID, False, False), created()],
+})
+
 # --- optional: PocketBase rate limiting (OFF unless UC_RATE_LIMITS=1: it changes production behaviour)
 if os.environ.get("UC_RATE_LIMITS") == "1":
     rules = [{"label": "*:auth", "maxRequests": 20, "duration": 60, "audience": ""},

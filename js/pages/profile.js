@@ -709,7 +709,7 @@
     loadData().catch(() => renderPosts([], 'Couldn’t load your posts right now.'));
 
     // Slots filled by other lanes (points, deep profile, collaboration inbox).
-    ['profilePoints', 'profileDeep'].forEach((n) => {
+    ['profilePoints', 'profileDeep', 'profileSupporter'].forEach((n) => {
       try { if (window.UCPages && typeof window.UCPages[n] === 'function') window.UCPages[n](root); } catch (e) { console.warn('[profile] slot ' + n, e); }
     });
     try {

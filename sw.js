@@ -18,7 +18,7 @@ const SHELL = [
   '/js/pages/_shared.js', '/js/uc-waitlist-form.js', '/js/uc-survey-v2.js', '/js/uc-map.js',
   '/js/pages/feed.js', '/js/pages/network.js', '/js/pages/map.js',
   '/js/pages/mentoring.js', '/js/pages/events.js', '/js/pages/pbl-hub.js',
-  '/js/pages/jobs.js', '/js/pages/profile.js', '/js/pages/profile-deep.js', '/js/pages/profile-points.js',
+  '/js/pages/jobs.js', '/js/pages/profile.js', '/js/pages/profile-deep.js', '/js/pages/profile-points.js', '/js/pages/profile-supporter.js',
   '/js/pages/benefits.js', '/js/pages/explore.js', '/js/uc-notif.js', '/css/uc-social.css', '/css/uc-sections.css', '/js/pages/notifications.js', '/js/pages/office.js', '/js/uc-enter.js', '/js/uc-voice.js', '/css/uc-voice.css',
   '/css/site.css', '/css/waitlist.css', '/css/v2.css', '/css/uc-waitlist-glimpse.css', '/js/uc-waitlist-glimpse.js',
   '/voice/intents.json', '/voice/responses.json'

@@ -2,6 +2,8 @@
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-01 | Supporter (`users.supporter`) is switched on by the alumni office only, after a member's request; payment is manual (invoice), never in the app. One open request per member (hook + partial UNIQUE index); a request is decided once | Revenue path without a payment provider yet; a member can never make themself a supporter |
+| 2026-12-01 | The alumni roster stores no email address: only SHA-256 of the lowercased email plus the domain. The table has no API rules; only audited office routes read it, and no output contains the email or the hash. Real alumni data needs a DPA with the university first | Matching and dedup work without keeping a second copy of the university's contact data |
 | 2026-11-30 | Post images (`posts.media`) are protected files: the app adds a short-lived file token, so a copied image URL does not work for guests. Comments, likes and saves of a hidden post are hidden with it. Classmates-at-an-event counts below 3 show as "a few" for non-supporters | Fresh-context attack 2026-11-30 found these leaks (members-only images readable by URL; hidden post still exposed through comments and likes; one member's RSVP revealed by copying their tutorial group) |
 | 2026-11-30 | Feed, comments, likes, follows, jobs and notifications are members only (no public read). Counters (`likes`, `comments_count`), `hidden` and `tags` on posts are written only by the server hook `uc_social.pb.js` | Jean's call; clients cannot forge counts or unhide posts |
 | 2026-11-30 | A post with 3 open reports from different members is hidden automatically until a human or the agent API resolves it | Moderation works before there is a moderator on duty |
