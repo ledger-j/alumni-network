@@ -32,6 +32,8 @@ for (const [w, h] of sizes) {
     console.log(`... ${r}@${w}`);
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    const bad = [];  // URLs that answered >= 400, printed when the route fails (a bare console 404 names no URL)
+    page.on('response', (x) => { if (x.status() >= 400) bad.push(`${x.status()} ${x.request().method()} ${x.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 160)}`); });
     page.on('console', (m) => { if (m.type() === 'error' && !/favicon|ERR_FAILED|net::/.test(m.text())) errors.push('console: ' + m.text().slice(0, 160)); });
     await page.goto(`${APP}/index.html#${r}`, { waitUntil: 'load' });
     await page.waitForSelector('#page-root > *, main > *', { timeout: 8000 }).catch(() => {});
@@ -47,6 +49,7 @@ for (const [w, h] of sizes) {
       console.log(`FAIL ${tag}`);
       hard.forEach((d) => console.log(`   ${d.kind} ${d.where} ${d.detail}`));
       errors.forEach((e) => console.log('   ' + e));
+      bad.forEach((u) => console.log('   http ' + u));
     } else console.log(`ok   ${tag}`);
     soft.forEach((d) => { notes++; console.log(`   note ${d.kind} ${d.where} ${d.detail}`); });
     await page.close();

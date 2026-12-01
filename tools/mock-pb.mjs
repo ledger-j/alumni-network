@@ -89,7 +89,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     clients.set(id, { res, subs: new Set(), user: null });
     res.write(`id: ${id}\nevent: PB_CONNECT\ndata: ${JSON.stringify({ clientId: id })}\n\n`);
-    req.on('close', () => clients.delete(id));
+    res.on('close', () => clients.delete(id));  // not req: in current Node req 'close' can fire once the GET is read, while the stream is still open (flaky 404 on POST /api/realtime)
     return;
   }
   if (p === '/api/realtime' && req.method === 'POST') {
