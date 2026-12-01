@@ -50,6 +50,38 @@ document.addEventListener('DOMContentLoaded', () => {
     ['events', 'Events', '305'], ['pbl-hub', 'Case Hub', '145'],
     ['jobs', 'Jobs', '185'], ['benefits', 'Why UniCircle', '90'], ['profile', 'My profile', '260']
   ];
+  // Phone / tablet (<= 860 px, also the Android app): the rail becomes a dark bottom tab bar with these
+  // four tabs + More; Notifications, Messages and Jev move to a dark top app bar. Desktop is unchanged.
+  const TABS = ['feed', 'explore', 'network', 'events'];
+  const ICON = {
+    bell: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>'
+  };
+  // The app bar's buttons forward to the rail's own buttons (data-proxy) and mirror their badges (data-mirror),
+  // so chat, notifications and voice keep one source of truth.
+  function appbarHtml(active) {
+    const onN = active === 'notifications';
+    return '<header class="uc-appbar">'
+      + '<a class="uc-appbar-brand" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-128.png" alt="" width="36" height="36"><span class="uc-serif">UniCircle</span></a>'
+      + '<div class="uc-appbar-actions">'
+      + '<a class="uc-appbar-btn' + (onN ? ' active' : '') + '" href="#notifications" aria-label="Notifications"' + (onN ? ' aria-current="page"' : '') + '>' + ICON.bell
+      + '<span class="uc-rail-badge" data-mirror="uc-rail-notif-badge" hidden>0</span></a>'
+      + '<button type="button" class="uc-appbar-btn" data-proxy="uc-rail-msgs" aria-label="Messages">' + ICON.chat
+      + '<span class="uc-rail-badge" data-mirror="uc-rail-badge" hidden>0</span></button>'
+      + '<button type="button" class="uc-appbar-btn" data-proxy="uc-rail-jev" data-mirror-pressed="uc-rail-jev" aria-pressed="false" aria-label="Talk to Jev, the assistant">' + ICON.mic + '</button>'
+      + '</div></header>';
+  }
+  function moreSheetHtml(active) {
+    const me = window.UC && window.UC.state && window.UC.state.user;
+    const items = (me && me.office_admin ? RAIL_ITEMS.concat([['office', 'Alumni office', '330']]) : RAIL_ITEMS)
+      .filter((it) => TABS.indexOf(it[0]) < 0 && it[0] !== 'notifications');
+    return '<div class="uc-more-sheet" id="uc-more-sheet" hidden><nav class="uc-more-grid" aria-label="More pages">'
+      + items.map((it) => '<a href="#' + it[0] + '" class="uc-rail-link' + (active === it[0] ? ' active" aria-current="page' : '') + '" style="--h:' + it[2] + '">'
+        + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1] + '</a>').join('')
+      + '<button type="button" class="uc-rail-link" data-proxy="uc-dash-signout">← Sign out</button>'
+      + '</nav></div>';
+  }
   function railHtml(active) {
     // The alumni-office console shows only for members with the server-owned office_admin flag
     // (the server checks the flag again on every /api/uc/office call).
@@ -57,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const items = me && me.office_admin ? RAIL_ITEMS.concat([['office', 'Alumni office', '330']]) : RAIL_ITEMS;
     const links = items.map(function (it) {
       const on = active === it[0];
-      return '<a href="#' + it[0] + '" class="uc-rail-link' + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
+      return '<a href="#' + it[0] + '" class="uc-rail-link' + (TABS.indexOf(it[0]) >= 0 ? ' uc-tab' : '') + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
         + ' style="--h:' + it[2] + '"' + (on ? ' aria-current="page"' : '') + '>'
         + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1]
         + (it[0] === 'notifications' ? '<span class="uc-rail-badge" id="uc-rail-notif-badge" hidden>0</span>' : '') + '</a>';
@@ -67,6 +99,8 @@ document.addEventListener('DOMContentLoaded', () => {
       + '<div class="uc-rail-inner">'
       + '<a class="uc-rail-brand" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-256.png" alt="" width="56" height="56"><span class="uc-serif">UniCircle</span></a>'
       + links
+      + '<button type="button" class="uc-rail-link uc-rail-more' + (TABS.indexOf(active) < 0 ? ' active' : '') + '" aria-expanded="false" aria-controls="uc-more-sheet" style="--h:45">'
+      + '<span class="uc-rail-dot" aria-hidden="true"></span>More</button>'
       + '<button type="button" class="uc-rail-link" id="uc-rail-msgs" data-route="messages" style="--h:25">'
       + '<span class="uc-rail-dot" aria-hidden="true"></span>Messages<span class="uc-rail-badge" id="uc-rail-badge" hidden>0</span></button>'
       + '<button type="button" class="uc-rail-link uc-jev-btn" id="uc-rail-jev" aria-pressed="false" aria-label="Talk to Jev, the assistant (shortcut V)" aria-keyshortcuts="v" style="--h:200"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>Jev</button>'
@@ -117,6 +151,51 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Phone / tablet bars: forward clicks to the rail's buttons, mirror badges and Jev's pressed state, More sheet.
+  let _mirrorObs = [];
+  function wireMobileBars() {
+    _mirrorObs.forEach((o) => o.disconnect()); _mirrorObs = [];
+    document.querySelectorAll('[data-proxy]').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); closeMore(true);
+      const t = document.getElementById(b.getAttribute('data-proxy')); if (t) t.click();
+    }));
+    const sync = (el) => {
+      const src = document.getElementById(el.getAttribute('data-mirror')); if (!src) return;
+      if (el.textContent !== src.textContent) el.textContent = src.textContent;
+      el.hidden = src.hidden;
+    };
+    document.querySelectorAll('[data-mirror]').forEach((el) => {
+      const src = document.getElementById(el.getAttribute('data-mirror')); if (!src) return;
+      sync(el);
+      const o = new MutationObserver(() => sync(el));
+      o.observe(src, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+      _mirrorObs.push(o);
+    });
+    document.querySelectorAll('[data-mirror-pressed]').forEach((el) => {
+      const src = document.getElementById(el.getAttribute('data-mirror-pressed')); if (!src) return;
+      const s2 = () => el.setAttribute('aria-pressed', src.getAttribute('aria-pressed') || 'false');
+      s2();
+      const o = new MutationObserver(s2); o.observe(src, { attributes: true, attributeFilter: ['aria-pressed'] }); _mirrorObs.push(o);
+    });
+    const more = document.querySelector('.uc-rail-more'), sheet = document.getElementById('uc-more-sheet');
+    if (!more || !sheet) return;
+    more.addEventListener('click', () => (sheet.hidden ? openMore() : closeMore()));
+    sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('a')) closeMore(true); });
+  }
+  function openMore() {
+    const more = document.querySelector('.uc-rail-more'), sheet = document.getElementById('uc-more-sheet');
+    if (!more || !sheet) return;
+    sheet.hidden = false; more.setAttribute('aria-expanded', 'true');
+    const first = sheet.querySelector('a, button'); if (first) first.focus();
+  }
+  function closeMore(keepFocus) {
+    const more = document.querySelector('.uc-rail-more'), sheet = document.getElementById('uc-more-sheet');
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    if (more) { more.setAttribute('aria-expanded', 'false'); if (!keepFocus) more.focus(); }
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(); });
+
   // Common wiring for every shell page: profile, sign-out, header search.
   function initShell(pageName) {
     document.body.classList.add('uc-has-rail');
@@ -127,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.UC) window.UC.openChat();
     });
     if (window.UCChat && window.UCChat.mountDock) window.UCChat.mountDock(document.getElementById('uc-dock'));
+    wireMobileBars();
     document.getElementById('uc-dash-signout')?.addEventListener('click', () => {
       try { localStorage.removeItem('uc_auth'); } catch (e) { /* ignore */ }
       window.location.hash = '';
@@ -269,7 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         appViewport.innerHTML = html;
       } else {
         appViewport.innerHTML = '<div class="uc-dashboard-shell">'
-          + '<div class="uc-main-col"><a class="uc-topbrand" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-128.png" alt="" width="32" height="32"><span class="uc-serif">UniCircle</span></a>' + html + '</div>' + railHtml(pageName) + '</div>';
+          + '<div class="uc-main-col">' + appbarHtml(pageName) + html + '</div>' + railHtml(pageName) + moreSheetHtml(pageName) + '</div>';
       }
       document.body.classList.toggle('uc-has-rail', pageName !== 'landing');
       if (failed) { if (pageName !== 'landing') initShell(pageName); } else initializePageInteractivity(pageName);

@@ -345,3 +345,62 @@ html[data-accent] .uc-primary:hover {
 }
 @media (max-width: 480px) { .uc-bn-grid { grid-template-columns: 1fr; gap: 12px; } .uc-bn-tile { padding: 18px; } }
 @media (prefers-reduced-motion: reduce) { .uc-bn-tile, .uc-bn-go { transition: none; } .uc-bn-tile:hover, .uc-bn-tile:hover .uc-bn-go { transform: none; } }
+
+/* ==========================================================================
+   Phone / tablet / Android app bars (<= 860 px). Same dark panel, colour dots and type as the
+   desktop rail; desktop (> 860 px) is unchanged: these elements are not shown there.
+   Top: brand + Notifications, Messages, Jev (they forward to the rail's own buttons, js/app.js).
+   Bottom: Feed, Explore, Network, Events, More; More opens a sheet with the other pages.
+   ========================================================================== */
+.uc-appbar, .uc-rail-more, .uc-more-sheet { display: none; }
+@media (max-width: 860px) {
+  .uc-topbrand { display: none; }
+  .uc-appbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    position: sticky; top: 0; z-index: 55;
+    min-height: calc(60px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 10px 0 16px;
+    background: var(--uc-panel); color: var(--uc-bg);
+    border-bottom: 1px solid rgba(250,249,246,.12);
+  }
+  html[data-accent] .uc-appbar { background: oklch(0.26 0.03 var(--uc-accent-h)); }
+  .uc-appbar-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--uc-bg); text-decoration: none; border-radius: 14px; }
+  .uc-appbar-brand img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px rgba(250,249,246,.18), 0 4px 12px rgba(0,0,0,.3); }
+  .uc-appbar-brand .uc-serif { font-family: var(--uc-font-display); font-size: 24px; line-height: 1; letter-spacing: -.01em; }
+  .uc-appbar-brand:focus-visible { outline: 2px solid var(--uc-bg); outline-offset: 2px; }
+  .uc-appbar-actions { display: flex; align-items: center; gap: 4px; }
+  .uc-appbar-btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border: none; border-radius: 50%; background: transparent; cursor: pointer;
+    color: rgba(250,249,246,.78); text-decoration: none;
+    transition: background-color var(--uc-d-base) var(--uc-ease-out), color var(--uc-d-base) var(--uc-ease-out);
+  }
+  .uc-appbar-btn:hover, .uc-appbar-btn.active, .uc-appbar-btn[aria-pressed="true"] { background: rgba(250,249,246,.13); color: var(--uc-bg); }
+  .uc-appbar-btn:focus-visible { outline: 2px solid var(--uc-bg); outline-offset: 2px; }
+  .uc-appbar-btn .uc-rail-badge { position: absolute; top: 3px; right: 2px; margin: 0; min-width: 18px; height: 18px; font-size: 10px; padding: 0 5px; }
+  .uc-appbar-btn .uc-rail-badge[hidden] { display: none; }
+
+  /* bottom bar: exactly five equal tabs, no sideways scrolling */
+  .uc-rail-inner { overflow-x: hidden; justify-content: space-around; }
+  .uc-rail .uc-rail-link:not(.uc-tab):not(.uc-rail-more) { display: none; }
+  .uc-rail-link.uc-tab, .uc-rail-more { display: flex; flex: 1 1 0; min-width: 0; }
+  .uc-rail-more { font: inherit; font-family: var(--uc-font-body); font-size: 11px; font-weight: 500; color: rgba(250,249,246,.68); }
+
+  /* More sheet: the rail's look, sliding up above the bottom bar */
+  .uc-more-sheet:not([hidden]) {
+    display: block; position: fixed; inset: 0; z-index: 59;
+    background: rgba(20,20,18,.35);
+  }
+  .uc-more-grid {
+    position: absolute; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    padding: 14px 12px 12px; background: var(--uc-panel);
+    border-radius: 20px 20px 0 0; border-top: 1px solid rgba(250,249,246,.12);
+    box-shadow: 0 -12px 32px rgba(0,0,0,.25);
+    animation: uc-sheet-up var(--uc-d-base, .2s) var(--uc-ease-out, ease-out);
+  }
+  html[data-accent] .uc-more-grid { background: oklch(0.26 0.03 var(--uc-accent-h)); }
+  .uc-more-grid .uc-rail-link { display: flex; flex-direction: row; justify-content: flex-start; min-height: 48px; padding: 10px 14px; font-size: 14px; border-radius: var(--uc-r-pill); white-space: normal; }
+  .uc-more-grid .uc-rail-dot { margin-right: 12px; }
+  @keyframes uc-sheet-up { from { transform: translateY(16px); } to { transform: none; } }   /* no opacity: a stalled animation must never leave the sheet invisible */
+}
