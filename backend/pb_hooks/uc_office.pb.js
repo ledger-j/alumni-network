@@ -14,3 +14,15 @@ routerAdd("POST", "/api/uc/office/posts/{id}/unhide", (e) => require(`${__hooks}
 routerAdd("GET", "/api/uc/office/reports", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "reports"));
 routerAdd("POST", "/api/uc/office/reports/{id}/resolve", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "resolve"));
 routerAdd("POST", "/api/uc/office/announcements", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "officeAnnounce"));
+
+// Supporters (M6): requests from members, grant/decline, the list of supporters, direct grant/revoke.
+routerAdd("GET", "/api/uc/office/supporter-requests", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "supporterRequests"));
+routerAdd("POST", "/api/uc/office/supporter-requests/{id}/decide", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "supporterDecide"));
+routerAdd("GET", "/api/uc/office/supporters", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "supporters"));
+routerAdd("POST", "/api/uc/office/members/{id}/supporter", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "supporterSet"));
+
+// Alumni roster (M7): import the office's graduate list (no emails stored), see coverage, duplicates, matches.
+routerAdd("POST", "/api/uc/office/roster/import", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "rosterImport"));
+routerAdd("GET", "/api/uc/office/roster", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "roster"));
+routerAdd("GET", "/api/uc/office/roster/summary", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "rosterSummary"));
+routerAdd("POST", "/api/uc/office/roster/{id}/remove", (e) => require(`${__hooks}/uc_agent_lib.js`).handleOffice(e, "rosterRemove"));

@@ -378,7 +378,255 @@ H.officeAnnounce = function (e) {
   return send(e, 200, postOut(post, {}), "announcement " + post.id + ": " + cut(title, 120));
 };
 
-const OFFICE_ROUTES = { stats: 1, members: 1, posts: 1, hide: 1, unhide: 1, reports: 1, resolve: 1, breakdown: 1, csv: 1, officeAnnounce: 1 };
+// ------------------------------------------------------------------ supporters (M6), office side
+// Payment is manual (the office invoices); the console only flips the server-owned flag users.supporter.
+const ID_RE = /^[a-z0-9]{15}$/;
+
+function findUser(id) {
+  if (!ID_RE.test(id)) return null;
+  try { return $app.findRecordById("users", id); } catch (_) { return null; }
+}
+
+function requestOut(r, cache) {
+  const u = findUser(r.getString("user"));
+  return {
+    id: r.id,
+    user_id: r.getString("user"),
+    name: u ? u.getString("name") : nameOf(cache, r.getString("user")),
+    programme: u ? u.getString("programme") : "",
+    grad_year: u ? u.getInt("grad_year") : 0,
+    supporter: u ? u.getBool("supporter") : false,
+    message: r.getString("message"),
+    status: r.getString("status") || "open",
+    resolution: r.getString("resolution"),
+    created: r.getDateTime("created").string(),
+  };
+}
+
+function tellMember(uid, granted) {
+  const lib = require(`${__hooks}/uc_lib.js`);
+  lib.notify($app, {
+    user: uid, kind: "system", link: "#profile",
+    text: granted ? "You are now a UniCircle supporter. Thank you!" : "Your supporter status has changed. Questions? Ask the alumni office.",
+  });
+}
+
+H.supporterRequests = function (e) {
+  const get = query(e), pg = paging(get), parts = [], params = {};
+  const st = (get("status") || "open").toLowerCase();
+  if (st === "open" || st === "granted" || st === "declined") { parts.push("status = {:st}"); params.st = st; }
+  else if (st !== "all") return send(e, 400, err(400, "status must be open, granted, declined or all."), "bad status");
+  const res = listRecords("supporter_requests", parts, params, st === "open" ? "created ASC" : "created DESC", pg);
+  const cache = {};
+  return send(e, 200, { page: pg.page, perPage: pg.perPage, totalItems: res.total, items: res.rows.map((r) => requestOut(r, cache)) }, "status=" + st);
+};
+
+H.supporterDecide = function (e) {
+  const id = String(e.request.pathValue("id") || "");
+  let rq = null;
+  if (ID_RE.test(id)) { try { rq = $app.findRecordById("supporter_requests", id); } catch (_) { rq = null; } }
+  if (!rq) return send(e, 404, err(404, "No request with this id."), "supporter request " + cut(id, 30));
+  const body = e.requestInfo().body || {};
+  // Strings only: String(["grant"]) would read as "grant" (attack 2026-12-01).
+  if (typeof body.decision !== "string" || (body.resolution != null && typeof body.resolution !== "string")) {
+    return send(e, 400, err(400, "decision must be grant or decline."), "decide " + id + ": bad type");
+  }
+  const decision = body.decision;
+  const resolution = String(body.resolution || "").trim();
+  if (decision !== "grant" && decision !== "decline") return send(e, 400, err(400, "decision must be grant or decline."), "decide " + id + ": bad decision");
+  if (resolution.length > 300 || (decision === "decline" && !resolution)) {
+    return send(e, 400, err(400, decision === "decline" ? "Give a short reason (1-300 characters)." : "resolution is at most 300 characters."), "decide " + id + ": bad resolution");
+  }
+  const status = decision === "grant" ? "granted" : "declined";
+  // Atomic claim, as for reports: only one parallel decision on an open request wins.
+  const claim = $app.db().newQuery("UPDATE supporter_requests SET status = {:st}, resolution = {:res}, updated = {:now} WHERE id = {:id} AND status = 'open'")
+    .bind({ st: status, res: resolution, now: pbTime(Date.now()), id: rq.id }).execute();
+  if (claim.rowsAffected() !== 1) return send(e, 409, err(409, "This request was already decided."), "decide " + id + ": not open");
+  const uid = rq.getString("user");
+  if (decision === "grant") {
+    const u = findUser(uid);
+    if (u && !u.getBool("supporter")) { u.set("supporter", true); $app.save(u); }
+    tellMember(uid, true);
+  } else {
+    const lib = require(`${__hooks}/uc_lib.js`);
+    lib.notify($app, { user: uid, kind: "system", link: "#profile", text: "The alumni office answered your supporter request: " + cut(resolution, 140) });
+  }
+  rq = $app.findRecordById("supporter_requests", rq.id);
+  return send(e, 200, requestOut(rq, {}), "supporter request " + id + " " + status + " for " + uid);
+};
+
+H.supporters = function (e) {
+  const get = query(e), pg = paging(get), parts = ["supporter = true"], params = {};
+  const q = cut(get("q"), 100);
+  if (q) { parts.push("instr(lower(name), lower({:q})) > 0"); params.q = q; }
+  const res = listRecords("users", parts, params, "name ASC", pg);
+  return send(e, 200, { page: pg.page, perPage: pg.perPage, totalItems: res.total, items: res.rows.map(memberOut) }, "q=" + q);
+};
+
+// Grant or revoke directly (e.g. after an invoice was paid, or a support year ended). Closes an open request.
+H.supporterSet = function (e) {
+  const id = String(e.request.pathValue("id") || "");
+  const u = findUser(id);
+  if (!u) return send(e, 404, err(404, "No member with this id."), "supporter set " + cut(id, 30));
+  const body = e.requestInfo().body || {};
+  if (typeof body.supporter !== "boolean") return send(e, 400, err(400, "supporter must be true or false."), "supporter set " + id + ": bad value");
+  const note = cut(String(body.note || "").trim(), 200);
+  const was = u.getBool("supporter");
+  if (was !== body.supporter) { u.set("supporter", body.supporter); $app.save(u); tellMember(u.id, body.supporter); }
+  $app.db().newQuery("UPDATE supporter_requests SET status = {:st}, resolution = {:res}, updated = {:now} WHERE user = {:u} AND status = 'open'")
+    .bind({ st: body.supporter ? "granted" : "declined", res: body.supporter ? "Granted by the alumni office." : "Not granted.", now: pbTime(Date.now()), u: u.id }).execute();
+  return send(e, 200, memberOut(u), "supporter " + (body.supporter ? "on" : "off") + " for " + u.id + (note ? ": " + note : ""));
+};
+
+// ------------------------------------------------------------------ alumni roster import (M7)
+// The office's own graduate list, to see coverage and duplicates. No email is stored or returned: only a
+// SHA-256 of the lower-cased address (dedup + member matching) and its domain.
+const ROSTER_BATCH_MAX = 500;    // rows per import call (the page sends bigger files in chunks)
+const ROSTER_TOTAL_MAX = 50000;  // rows in the roster altogether
+const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+
+// Roster cells: strings (numbers allowed, e.g. a year); format characters (zero-width, RTL override) removed,
+// so a name can be neither invisible nor displayed reversed. Anything else (object, list, true) = invalid.
+function cell(v) {
+  if (v == null) return "";
+  if (typeof v === "number" && isFinite(v)) v = String(v);
+  if (typeof v !== "string") return null;
+  return v.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g, "").replace(/\s+/g, " ").trim();
+}
+function norm(s) { const c = cell(s); return c == null ? "" : c; }
+
+function rosterOut(r, cache) {
+  return {
+    id: r.id,
+    name: r.getString("name"),
+    programme: r.getString("programme"),
+    grad_year: r.getInt("grad_year"),
+    city: r.getString("city"),
+    email_domain: r.getString("email_domain"),
+    status: r.getString("status"),
+    member_id: r.getString("member"),
+    member_name: nameOf(cache, r.getString("member")),
+    batch: r.getString("batch"),
+    created: r.getDateTime("created").string(),
+  };
+}
+
+H.rosterImport = function (e) {
+  const body = e.requestInfo().body || {};
+  const rows = body.rows;
+  if (!Array.isArray(rows) || !rows.length || rows.length > ROSTER_BATCH_MAX) {
+    return send(e, 400, err(400, "rows must be a list of 1-" + ROSTER_BATCH_MAX + " rows."), "roster import: bad rows");
+  }
+  const batch = cut(norm(body.batch), 60);
+  // Member e-mail hashes, computed once per call (emails never leave this function).
+  const memberByHash = {};
+  const us = arrayOf(new DynamicModel({ id: "", email: "" }));
+  $app.db().newQuery("SELECT id, email FROM users").all(us);
+  us.forEach((u) => { if (u.email) memberByHash[$security.sha256(String(u.email).trim().toLowerCase())] = u.id; });
+
+  const col = $app.findCollectionByNameOrId("alumni_roster");
+  const out = { received: rows.length, added: 0, members: 0, possible: 0, duplicates: 0, invalid: 0, errors: [] };
+  let full = -1;
+  // One write transaction per call: the cap check and the dedup see every row of a parallel import
+  // (attack 2026-12-01: 6 parallel imports of the same 20 rows stored 40-97). The UNIQUE index on
+  // dedup_key is the second lock.
+  $app.runInTransaction((tx) => {
+  const have = tx.countRecords("alumni_roster");
+  if (have + rows.length > ROSTER_TOTAL_MAX) { full = have; return; }
+  const seen = {};
+  const bad = (i, msg) => { out.invalid++; if (out.errors.length < 20) out.errors.push({ row: i + 1, message: msg }); };
+  rows.forEach((raw, i) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad(i, "not a row");
+    if (["name", "email", "programme", "city", "grad_year"].some((k) => cell(raw[k]) == null)) return bad(i, "values must be text");
+    const name = norm(raw.name);
+    const email = norm(raw.email).toLowerCase();
+    const programme = norm(raw.programme), city = norm(raw.city);
+    const gyRaw = norm(raw.grad_year);
+    const gy = gyRaw === "" ? 0 : parseInt(gyRaw, 10);
+    if (!name || name.length > 120) return bad(i, "name must be 1-120 characters");
+    if (email && (email.length > 254 || !EMAIL_RE.test(email))) return bad(i, "email is not an address");
+    if (gyRaw !== "" && !(String(gy) === gyRaw && gy >= 1950 && gy <= 2100)) return bad(i, "grad_year must be a year 1950-2100");
+    if (programme.length > 120 || city.length > 80) return bad(i, "programme <= 120 and city <= 80 characters");
+    const hash = email ? $security.sha256(email) : "";
+    const key = hash || $security.sha256("n:" + name.toLowerCase() + "|" + programme.toLowerCase() + "|" + gy);
+    if (seen[key]) { out.duplicates++; return; }
+    seen[key] = 1;
+    const dup = tx.countRecords("alumni_roster", $dbx.exp("dedup_key = {:k}", { k: key }))
+      || (hash ? tx.countRecords("alumni_roster", $dbx.exp("email_hash = {:h}", { h: hash }))
+        : tx.countRecords("alumni_roster", $dbx.exp("email_hash = '' AND lower(name) = {:n} AND lower(programme) = {:p} AND grad_year = {:g}",
+          { n: name.toLowerCase(), p: programme.toLowerCase(), g: gy })));
+    if (dup) { out.duplicates++; return; }
+    let status = "new", member = hash ? (memberByHash[hash] || "") : "";
+    if (member) status = "member";
+    else {
+      const m = new DynamicModel({ id: "" });
+      try {
+        tx.db().newQuery("SELECT id FROM users WHERE lower(name) = {:n} AND ({:g} = 0 OR grad_year = {:g}) LIMIT 1")
+          .bind({ n: name.toLowerCase(), g: gy }).one(m);
+        if (m.id) { status = "possible"; member = m.id; }
+      } catch (_) { /* no row */ }
+    }
+    const r = new Record(col);
+    r.set("name", name);
+    r.set("email_hash", hash);
+    r.set("dedup_key", key);
+    r.set("email_domain", email ? cut(email.split("@")[1], 80) : "");
+    r.set("programme", programme);
+    r.set("grad_year", gy);
+    r.set("city", city);
+    r.set("status", status);
+    if (member) r.set("member", member);
+    r.set("batch", batch);
+    r.set("imported_by", e.auth.id);
+    tx.save(r);
+    out.added++;
+    if (status === "member") out.members++;
+    if (status === "possible") out.possible++;
+  });
+  });
+  if (full >= 0) return send(e, 400, err(400, "The roster holds at most " + ROSTER_TOTAL_MAX + " rows (now " + full + ")."), "roster import: full");
+  return send(e, 200, out, "roster import batch=" + batch + " received=" + out.received + " added=" + out.added
+    + " members=" + out.members + " possible=" + out.possible + " dup=" + out.duplicates + " invalid=" + out.invalid);
+};
+
+H.roster = function (e) {
+  const get = query(e), pg = paging(get), parts = [], params = {};
+  const st = get("status").toLowerCase();
+  if (st === "new" || st === "member" || st === "possible") { parts.push("status = {:st}"); params.st = st; }
+  else if (st && st !== "all") return send(e, 400, err(400, "status must be new, member, possible or all."), "bad status");
+  const q = cut(get("q"), 100);
+  if (q) { parts.push("(instr(lower(name), lower({:q})) > 0 OR instr(lower(programme), lower({:q})) > 0 OR instr(lower(city), lower({:q})) > 0)"); params.q = q; }
+  const res = listRecords("alumni_roster", parts, params, "name ASC", pg);
+  const cache = {};
+  return send(e, 200, { page: pg.page, perPage: pg.perPage, totalItems: res.total, items: res.rows.map((r) => rosterOut(r, cache)) }, "status=" + st + " q=" + q);
+};
+
+H.rosterSummary = function (e) {
+  const total = $app.countRecords("alumni_roster");
+  const c = (s) => $app.countRecords("alumni_roster", $dbx.exp("status = {:s}", { s: s }));
+  const members = c("member"), possible = c("possible");
+  return send(e, 200, {
+    total: total, new: c("new"), member: members, possible: possible,
+    coverage_pct: total ? Math.round(1000 * members / total) / 10 : 0,
+    members_total: $app.countRecords("users"),
+    generated: pbTime(Date.now()),
+  }, "");
+};
+
+H.rosterRemove = function (e) {
+  const id = String(e.request.pathValue("id") || "");
+  let r = null;
+  if (ID_RE.test(id)) { try { r = $app.findRecordById("alumni_roster", id); } catch (_) { r = null; } }
+  if (!r) return send(e, 404, err(404, "No roster row with this id."), "roster remove " + cut(id, 30));
+  $app.delete(r);
+  return send(e, 200, { id: id, removed: true }, "roster remove " + id);
+};
+
+const OFFICE_ROUTES = {
+  stats: 1, members: 1, posts: 1, hide: 1, unhide: 1, reports: 1, resolve: 1, breakdown: 1, csv: 1, officeAnnounce: 1,
+  supporterRequests: 1, supporterDecide: 1, supporters: 1, supporterSet: 1,
+  rosterImport: 1, roster: 1, rosterSummary: 1, rosterRemove: 1,
+};
 
 // Entry point for office routes: a signed-in member with the server-owned flag office_admin.
 function handleOffice(e, name) {

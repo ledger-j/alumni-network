@@ -2,9 +2,9 @@
    Mirrors docs/social/CONTRACT.md in simplified form; the real rules and hooks are proven by
    backend/verify_social.py against a real PocketBase. Imported by tools/mock-pb.mjs, runs before r2.
    Covers: posts (members only, media, counters, tags), post_likes, comments, follows, saves,
-   notifications, reports, jobs, GET /api/uc/events/:id/classmates. Demo data only. */
+   notifications, reports, jobs, supporter_requests (Wave G), GET /api/uc/events/:id/classmates. Demo data only. */
 
-const SOCIAL = ['posts', 'post_likes', 'comments', 'follows', 'saves', 'notifications', 'reports', 'jobs'];
+const SOCIAL = ['posts', 'post_likes', 'comments', 'follows', 'saves', 'notifications', 'reports', 'jobs', 'supporter_requests'];
 const REL = { author: 'users', user: 'users', actor: 'users', poster: 'users', follower: 'users', following: 'users',
   reporter: 'users', target_user: 'users', post: 'posts', job: 'jobs', parent: 'comments' };
 
@@ -32,6 +32,7 @@ export function install(ctx) {
       { id: 'nt2', user: 'u1', actor: 'u4', kind: 'collab', text: 'Lena Berger sent you a collaboration request', post: '', link: '#profile', read: true, created: ago(24) },
     ],
     reports: [],
+    supporter_requests: [],
     jobs: [
       { id: 'jb1', poster: 'u4', title: 'Sample: Junior product analyst', company: 'Sample GmbH', city: 'Berlin', remote: false, kind: 'job', sector: 'Tech', description: 'Sample listing for UI testing.', apply_url: 'https://example.org/apply', closes: ago(-24 * 20), hidden: false, created: ago(10), updated: ago(10) },
       { id: 'jb2', poster: 'u2', title: 'Sample: Thesis internship, risk modelling', company: 'Sample Bank', city: 'Rotterdam', remote: true, kind: 'thesis', sector: 'Finance', description: 'Sample listing for UI testing.', apply_url: '', closes: '', hidden: false, created: ago(50), updated: ago(50) },
@@ -88,7 +89,7 @@ export function install(ctx) {
     post_likes: () => true, follows: () => true,
     comments: (r, me) => !r.hidden || r.author === me.id,
     saves: (r, me) => r.user === me.id, notifications: (r, me) => r.user === me.id,
-    reports: (r, me) => r.reporter === me.id, jobs: (r, me) => !r.hidden || r.poster === me.id,
+    reports: (r, me) => r.reporter === me.id, supporter_requests: (r, me) => r.user === me.id, jobs: (r, me) => !r.hidden || r.poster === me.id,
   };
   const name = (id) => U(id)?.name || 'A member';
   function notify(user, actor, kind, text, post = '', link = '') {
@@ -101,7 +102,7 @@ export function install(ctx) {
   }
   const recount = (postId) => { const p = posts.find((x) => x.id === postId); if (!p) return; p.likes = db.post_likes.filter((l) => l.post === postId).length; p.comments_count = db.comments.filter((c) => c.post === postId && !c.hidden).length; };
   const tagsOf = (t) => { const s = [...new Set((String(t).match(/#([a-z0-9_]{2,30})/gi) || []).map((x) => x.slice(1).toLowerCase()))].slice(0, 10); return s.length ? ',' + s.join(',') + ',' : ''; };
-  const SERVER = { posts: ['likes', 'comments_count', 'hidden', 'tags'], comments: ['hidden'], jobs: ['hidden'], reports: ['status', 'resolution'] };
+  const SERVER = { posts: ['likes', 'comments_count', 'hidden', 'tags'], comments: ['hidden'], jobs: ['hidden'], reports: ['status', 'resolution'], supporter_requests: ['status', 'resolution'] };
 
   return async function handle(req, res, url, me) {
     const p = url.pathname; let m;
@@ -193,6 +194,13 @@ export function install(ctx) {
         if (rec.poster !== me.id || !['job', 'internship', 'freelance', 'thesis'].includes(rec.kind)) return bad(400, 'Failed to create record.');
         if (!rec.title || !rec.company) return bad(400, 'Title and company are required.');
         rec.hidden = false; rec.remote = rec.remote === true || rec.remote === 'true'; rows.unshift(rec); return send(res, 200, decorate(col, rec)), true;
+      }
+      if (col === 'supporter_requests') {
+        if (rec.user !== me.id) return bad(400, 'Failed to create record.');
+        if (U(me.id)?.supporter) return bad(400, 'You are already a supporter.');
+        if (rows.some((x) => x.user === me.id && x.status === 'open')) return bad(400, 'You already have an open request.');
+        rec.message = String(rec.message || '').slice(0, 500); rec.status = 'open'; rec.resolution = '';
+        rows.push(rec); return send(res, 200, decorate(col, rec)), true;
       }
       return bad(403, 'Only the server writes here.');
     }

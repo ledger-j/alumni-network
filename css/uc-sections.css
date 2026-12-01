@@ -160,3 +160,30 @@
 .uc-off-ann button { align-self: flex-start; }
 .uc-office-page button { min-height: 40px; }
 @media (max-width: 760px) { .uc-off-two { grid-template-columns: 1fr; } }
+
+/* Wave G: office supporter requests + alumni roster (js/pages/office.js) */
+.uc-off-stats-sm { margin-bottom: 14px; }
+.uc-off-compact .uc-off-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; }
+.uc-off-import { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; align-items: end; margin: 0 0 16px; }
+.uc-off-import label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; font-weight: 500; }
+.uc-off-import input, .uc-off-import textarea { background: var(--uc-bg, #fff); color: var(--uc-ink, inherit); padding: 8px 10px; border: 1px solid var(--uc-border-2, #cfd4da); border-radius: 8px; font: inherit; min-height: 40px; }
+.uc-off-import button { justify-self: start; min-height: 40px; }
+.uc-off-import p { grid-column: 1 / -1; }
+.uc-off-tag[data-s="member"] { background: oklch(0.9 0.07 150); color: #1f3d27; }
+.uc-off-tag[data-s="possible"] { background: oklch(0.92 0.07 85); color: #4a3a10; }
+.uc-off-tag[data-s="new"] { background: var(--uc-border, #e3e6ea); color: inherit; }
+
+/* Wave G: supporter card on your own profile (js/pages/profile-supporter.js) */
+.uc-sup-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.uc-sup-badge { display: inline-flex; align-items: center; padding: 3px 12px; border-radius: 999px; background: oklch(0.9 0.07 150); color: #1f3d27; font-size: 12px; font-weight: 700; }
+.uc-sup-badge[hidden] { display: none; }
+.uc-sup-perks { margin: 8px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--uc-ink-2); }
+.uc-sup-state { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--uc-bg, #faf9f6); border: 1px solid var(--uc-border, #e3e6ea); font-size: 14px; }
+.uc-sup-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.uc-sup-form label { font-size: 13px; font-weight: 600; }
+.uc-sup-form textarea { padding: 8px 10px; border: 1px solid var(--uc-border-2, #cfd4da); border-radius: 8px; font: inherit; background: var(--uc-bg, #fff); color: var(--uc-ink, inherit); }
+.uc-sup-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.uc-sup-actions .uc-pill-ink { min-height: 40px; }
+.uc-off-tag[data-s] { text-transform: none; }
+.uc-off-sec, .uc-office-page { min-width: 0; max-width: 100%; }
+.uc-off-tablewrap { max-width: 100%; position: relative; }  /* keeps the sr-only header label inside the scroller */
