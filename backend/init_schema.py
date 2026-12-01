@@ -107,7 +107,9 @@ extra = [text("headline", maxlen=255), text("location", maxlen=120), text("degre
          boolf("tester"), dict(text("tester_secret", maxlen=64), hidden=True),
          filef("cover", 5242880, IMG, ["400x133", "1200x400", "792x198", "1584x396"]),
          # cohort hook (M1, the oldest promise): find classmates by programme, year and tutorial group
-         text("programme", maxlen=120), number("grad_year", 1950, 2100, True), text("tutorial_group", maxlen=40)]
+         text("programme", maxlen=120), number("grad_year", 1950, 2100, True), text("tutorial_group", maxlen=40),
+         # alumni-office console (M7, uc_office.pb.js): server-owned, set by a superuser only
+         boolf("office_admin")]
 # Existing `avatar` (PocketBase default file field): images only, 2 MB, thumbnails.
 fields = []
 have_users = {f["name"] for f in users["fields"]}
@@ -125,7 +127,8 @@ AUTHED = '@request.auth.id != ""'
 # (premium), `points` (written only by the points hook) and `tester` (set only by the
 # tester hook). `role` and `contact_mode` accept known values only.
 NO_SERVER = ('@request.body.supporter:isset = false && @request.body.points:isset = false'
-             ' && @request.body.tester:isset = false && @request.body.tester_secret:isset = false')
+             ' && @request.body.tester:isset = false && @request.body.tester_secret:isset = false'
+             ' && @request.body.office_admin:isset = false')
 ROLE_OK = ('(@request.body.role:isset = false || @request.body.role = "" || @request.body.role = "alumnus"'
            ' || @request.body.role = "student" || @request.body.role = "staff")')
 CM_OK = ('(@request.body.contact_mode:isset = false || @request.body.contact_mode = "" || @request.body.contact_mode = "open"'

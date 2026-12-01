@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
     benefits: 'components/benefits.html',
     explore: 'components/explore.html',
     notifications: 'components/notifications.html',
+    office: 'components/office.html',
     landing: 'components/landing.html'
   };
   // `#page?key=value` → page name + params (e.g. #network?q=finance&city=Berlin).
@@ -50,7 +51,11 @@ document.addEventListener('DOMContentLoaded', () => {
     ['jobs', 'Jobs', '185'], ['benefits', 'Why UniCircle', '90'], ['profile', 'My profile', '260']
   ];
   function railHtml(active) {
-    const links = RAIL_ITEMS.map(function (it) {
+    // The alumni-office console shows only for members with the server-owned office_admin flag
+    // (the server checks the flag again on every /api/uc/office call).
+    const me = window.UC && window.UC.state && window.UC.state.user;
+    const items = me && me.office_admin ? RAIL_ITEMS.concat([['office', 'Alumni office', '330']]) : RAIL_ITEMS;
+    const links = items.map(function (it) {
       const on = active === it[0];
       return '<a href="#' + it[0] + '" class="uc-rail-link' + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
         + ' style="--h:' + it[2] + '"' + (on ? ' aria-current="page"' : '') + '>'

@@ -21,3 +21,6 @@
 | 2026-11-24 | Hook helpers are shared with `require(`${__hooks}/uc_lib.js`)` | PocketBase hook handlers are isolated |
 | 2026-11-24 | Location lives in `user_locations`, coarse (about 0.05 degrees), opt-in | Privacy |
 | 2026-11-24 | Agents have a 150k-token ceiling and return partial work at about 120k | They overshoot otherwise |
+| 2026-12-01 | Office console access = server-owned `users.office_admin`, set by a superuser only; checked on every `/api/uc/office` call and audited as `office:<id>` | The buyer needs its own view, but a member must never promote themself |
+| 2026-12-01 | The office export has no email addresses or phone numbers, and neutralises formula cells | Exports leave the platform; contact goes through UniCircle, and a CSV must not run code in Excel |
+| 2026-12-01 | Notifications and new posts arrive over PocketBase realtime; the 60 s poll stays as fallback | Live feel without a new service; collection rules already filter who receives what |
