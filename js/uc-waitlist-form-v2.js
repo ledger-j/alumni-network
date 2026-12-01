@@ -14,7 +14,14 @@
      interests (checkboxes), consent*, [data-for="<role>"] blocks shown per role,
      .uc-err (error line), .uc-wl-submit (button). In `done`: [data-done-msg].
    API base: ?api=… (remembered) → localStorage uc_api_base → https://api.unicircle.eu
-   Channel tracking: ?ref=… / ?utm_source=… overrides opts.source. */
+   Channel tracking: ?ref=… / ?utm_source=… overrides opts.source.
+
+   No sign-up is lost (Dec 2026): when the API cannot be reached (offline, timeout after 15 s,
+   404/408/429/5xx), the request is kept in this browser's outbox (localStorage uc_wl_outbox) and
+   sent again by itself: with backoff while the page is open, when the connection comes back, and
+   on the next visit to a page with this form. A repeat send is safe: the email is unique, so a
+   send whose first answer got lost comes back as "already on the list". Kept at most 30 days;
+   removed as soon as the server has it. */
 (function () {
   'use strict';
 
@@ -29,6 +36,77 @@
   }
 
   const REQUIRED = ['situation', 'goal', 'obstacle', 'tried', 'commitment'];   // the five questions
+
+  // ---- outbox: nothing typed is lost when the API is briefly unreachable ----------------------
+  const OUTBOX = 'uc_wl_outbox';
+  const TIMEOUT_MS = 15000;
+  const KEEP_MS = 30 * 24 * 3600 * 1000;
+  const retriable = (status) => status === 0 || status === 404 || status === 408 || status === 429 || status >= 500;
+
+  // One request. status 0 = never answered (offline, timeout, network error).
+  async function send(body) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), TIMEOUT_MS) : 0;
+    try {
+      const res = await fetch(apiBase() + '/api/collections/waitlist/records', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        signal: ctl ? ctl.signal : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      const dup = res.status === 400 && !!(data.data && data.data.email && /unique/i.test(data.data.email.code || ''));
+      return { status: res.status, ok: res.ok, dup, data };
+    } catch (x) {
+      return { status: 0, ok: false, dup: false, data: {} };
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  }
+
+  function readBox() {
+    try {
+      const now = Date.now();
+      return (JSON.parse(localStorage.getItem(OUTBOX) || '[]') || []).filter((x) => x && x.body && now - x.at < KEEP_MS);
+    } catch (e) { return []; }
+  }
+  function writeBox(list) {
+    try {
+      if (list.length) localStorage.setItem(OUTBOX, JSON.stringify(list));
+      else localStorage.removeItem(OUTBOX);
+      return true;
+    } catch (e) { return false; }
+  }
+  function queue(body) {   // one entry per email: the newest answers win
+    const key = String(body.email || '').toLowerCase();
+    const list = readBox().filter((x) => String(x.body.email || '').toLowerCase() !== key);
+    list.push({ body, at: Date.now() });
+    return writeBox(list.slice(-5));
+  }
+
+  const listeners = [];
+  let flushing = false, backoff = 5000, timer = 0;
+  async function flush() {
+    if (flushing) return;
+    const list = readBox();
+    if (!list.length) return;
+    flushing = true;
+    const keep = [];
+    for (const item of list) {
+      const r = await send(item.body);
+      if (r.ok || r.dup) listeners.forEach((fn) => fn(item.body, r.dup));
+      else if (retriable(r.status)) keep.push(item);
+      // any other answer (400 etc.): the server refused this data for good, so it is not retried
+    }
+    const sent = new Set(list.map((x) => x.at));   // keep entries queued while sending, too
+    writeBox(keep.concat(readBox().filter((x) => !sent.has(x.at))));
+    flushing = false;
+    clearTimeout(timer);
+    if (readBox().length) { timer = setTimeout(flush, backoff); backoff = Math.min(backoff * 2, 300000); }
+    else backoff = 5000;
+  }
+  function retrySoon() { backoff = 5000; clearTimeout(timer); timer = setTimeout(flush, backoff); }
+  window.addEventListener('online', () => { backoff = 5000; flush(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
+  setTimeout(flush, 1500);   // a sign-up left over from an earlier visit
 
   function mount(form, done, opts) {
     if (!form || form.dataset.wlMounted) return;
@@ -108,27 +186,38 @@
 
       if (btn) { btn.disabled = true; btn.textContent = 'Joining…'; }
       try {
-        const res = await fetch(apiBase() + '/api/collections/waitlist/records', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-        });
-        const data = await res.json().catch(() => ({}));
-        const dup = res.status === 400 && data.data && data.data.email && /unique/i.test(data.data.email.code || '');
-        if (res.ok || dup) finish(body, dup);
-        else if (res.status === 404) showErr('The waitlist opens in a moment — please try again shortly, or email hello@unicircle.eu.');
-        else showErr((data && data.message) || 'Something went wrong. Please try again.');
-      } catch (x) {
-        showErr('Could not reach UniCircle — check your connection and try again.');
+        const r = await send(body);
+        if (r.ok || r.dup) finish(body, r.dup);
+        else if (retriable(r.status) && queue(body)) {
+          // Not reachable right now: kept on this device and sent by itself (outbox above).
+          pending = String(body.email).toLowerCase();
+          finish(body, false, true);
+          retrySoon();
+        } else if (retriable(r.status)) showErr('Could not reach UniCircle — check your connection and try again, or email hello@unicircle.eu.');
+        else showErr((r.data && r.data.message) || 'Something went wrong. Please try again.');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = btnLabel; }
       }
     });
 
-    function finish(body, dup) {
+    // A queued sign-up from this form reached the server: say so.
+    let pending = '';
+    listeners.push((body) => {
+      if (!pending || String(body.email).toLowerCase() !== pending) return;
+      pending = '';
+      const msg = done && done.querySelector('[data-done-msg]');
+      if (msg) msg.textContent = 'Sent ✓ You’re on the list. We’ll email you as soon as your spot opens in ' + body.city + '.';
+    });
+
+    function finish(body, dup, queued) {
       if (done) {
         form.hidden = true; done.hidden = false;
         const first = (body.name || '').split(/\s+/)[0];
         const msg = done.querySelector('[data-done-msg]');
-        if (msg) msg.textContent = dup
+        if (msg) msg.textContent = queued
+          ? 'Saved on this device. We couldn’t reach UniCircle just now, so your sign-up and answers will be sent '
+            + 'by themselves as soon as the connection is back (keep this page open, or come back to this page later).'
+          : dup
           ? 'You were already on the list — we’ll email you as soon as your spot opens.'
           : 'We’ve sent a confirmation to ' + body.email + ' (check spam if it’s not there in a minute). '
             + (first ? first + ', w' : 'W') + 'e’ll email you again as soon as your spot opens in ' + body.city + '.';
@@ -148,5 +237,5 @@
     setRole(role);
   }
 
-  window.UCWaitlist = { mount };
+  window.UCWaitlist = { mount, flush };
 })();
