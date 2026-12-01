@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
     benefits: 'components/benefits.html',
     explore: 'components/explore.html',
     notifications: 'components/notifications.html',
+    office: 'components/office.html',
     landing: 'components/landing.html'
   };
   // `#page?key=value` → page name + params (e.g. #network?q=finance&city=Berlin).
@@ -49,10 +50,87 @@ document.addEventListener('DOMContentLoaded', () => {
     ['events', 'Events', '305'], ['pbl-hub', 'Case Hub', '145'],
     ['jobs', 'Jobs', '185'], ['benefits', 'Why UniCircle', '90'], ['profile', 'My profile', '260']
   ];
+  // Phone / tablet (<= 860 px, also the Android app): the rail becomes a dark bottom tab bar with these
+  // four tabs + More; Notifications, Messages and Jev move to a dark top app bar. Desktop is unchanged.
+  const TABS = ['feed', 'explore', 'network', 'events'];
+  const ICON = {
+    bell: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 4v16M4 12h16"/></svg>',
+    people: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7.5 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM1 20c0-3.3 3.6-6 8-6s8 2.7 8 6v1H1zm16.5 1v-1c0-1.9-.8-3.6-2.2-4.9 3.6.3 6.7 2.4 6.7 4.9v1z"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3zm-2 7v10h14V9z"/></svg>',
+    bag: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 3h6a2 2 0 0 1 2 2v2h4a1 1 0 0 1 1 1v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a1 1 0 0 1 1-1h4V5a2 2 0 0 1 2-2zm0 4h6V5H9z"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>'
+  };
+  // The app bar's buttons forward to the rail's own buttons (data-proxy) and mirror their badges (data-mirror),
+  // so chat, notifications and voice keep one source of truth.
+  function appbarHtml(active) {
+    const onN = active === 'notifications';
+    return '<header class="uc-appbar">'
+      + '<a class="uc-appbar-brand" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-128.png" alt="" width="36" height="36"><span class="uc-serif">UniCircle</span></a>'
+      + '<form class="uc-appbar-search" role="search" data-appbar-search><label class="uc-feed-sr" for="uc-appbar-q">Search the circle</label>'
+      + '<input id="uc-appbar-q" name="q" type="search" maxlength="80" placeholder="Search people, posts, #tags…" autocomplete="off"></form>'
+      + '<div class="uc-appbar-actions">'
+      + '<button type="button" class="uc-appbar-create" data-create>' + ICON.plus + '<span>Create post</span></button>'
+      + '<a class="uc-appbar-btn' + (onN ? ' active' : '') + '" href="#notifications" aria-label="Notifications"' + (onN ? ' aria-current="page"' : '') + '>' + ICON.bell
+      + '<span class="uc-rail-badge" data-mirror="uc-rail-notif-badge" hidden>0</span></a>'
+      + '<button type="button" class="uc-appbar-btn" data-proxy="uc-rail-msgs" aria-label="Messages">' + ICON.chat
+      + '<span class="uc-rail-badge" data-mirror="uc-rail-badge" hidden>0</span></button>'
+      + '<button type="button" class="uc-appbar-btn" data-proxy="uc-rail-jev" data-mirror-pressed="uc-rail-jev" aria-pressed="false" aria-label="Talk to Jev, the assistant">' + ICON.mic + '</button>'
+      + '</div></header>';
+  }
+  // Desktop (> 860 px): a slim dark icon sidebar on the LEFT, in the rail's design. The rail on the right is unchanged.
+  function initials(name) {
+    return String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
+  }
+  function leftbarHtml(active) {
+    const me = (window.UC && window.UC.state && window.UC.state.user) || {};
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const link = (route, label, icon, hue, extra) => '<a href="#' + route + '" class="uc-lb-btn' + (active === route ? ' active" aria-current="page' : '') + '" style="--h:' + hue + '" aria-label="' + label + '" data-tip="' + label + '">'
+      + icon + (extra || '') + '</a>';
+    return '<nav class="uc-leftbar" aria-label="Quick menu">'
+      + '<a class="uc-lb-logo" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-128.png" alt="" width="40" height="40"></a>'
+      + link('feed', 'Feed', ICON.home, 235)
+      + link('explore', 'Explore', ICON.search, 210)
+      + link('notifications', 'Notifications', ICON.bell, 15, '<span class="uc-rail-badge" data-mirror="uc-rail-notif-badge" hidden>0</span>')
+      + '<button type="button" class="uc-lb-btn" style="--h:25" data-proxy="uc-rail-msgs" aria-label="Messages" data-tip="Messages">' + ICON.chat
+      + '<span class="uc-rail-badge" data-mirror="uc-rail-badge" hidden>0</span></button>'
+      + '<button type="button" class="uc-lb-btn" style="--h:150" data-create aria-label="Create a post" data-tip="Create a post">' + ICON.plus + '</button>'
+      + link('network', 'Network', ICON.people, 275)
+      + link('events', 'Events', ICON.cal, 305)
+      + link('jobs', 'Jobs', ICON.bag, 185)
+      + '<a href="#profile" class="uc-lb-btn uc-lb-me' + (active === 'profile' ? ' active" aria-current="page' : '') + '" aria-label="My profile" data-tip="My profile"><span class="uc-lb-avatar" aria-hidden="true">' + esc(initials(me.name)) + '</span></a>'
+      + '<span class="uc-lb-spacer"></span>'
+      + '<button type="button" class="uc-lb-btn" data-more-toggle aria-expanded="false" aria-controls="uc-more-sheet" aria-label="More pages" data-tip="More">' + ICON.menu + '</button>'
+      + '</nav>';
+  }
+  function footbarHtml() {
+    return '<footer class="uc-footbar"><nav aria-label="About UniCircle">'
+      + '<a href="about.html">About</a><a href="#benefits">Why UniCircle</a><a href="privacy.html">Privacy</a>'
+      + '<a href="mailto:hello@unicircle.eu">Contact</a></nav>'
+      + '<span class="uc-footbar-copy">© 2026 UniCircle · alumni network</span></footer>';
+  }
+  function moreSheetHtml(active) {
+    const me = window.UC && window.UC.state && window.UC.state.user;
+    const items = (me && me.office_admin ? RAIL_ITEMS.concat([['office', 'Alumni office', '330']]) : RAIL_ITEMS)
+      .filter((it) => TABS.indexOf(it[0]) < 0 && it[0] !== 'notifications');
+    return '<div class="uc-more-sheet" id="uc-more-sheet" hidden><nav class="uc-more-grid" aria-label="More pages">'
+      + items.map((it) => '<a href="#' + it[0] + '" class="uc-rail-link' + (active === it[0] ? ' active" aria-current="page' : '') + '" style="--h:' + it[2] + '">'
+        + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1] + '</a>').join('')
+      + '<button type="button" class="uc-rail-link" data-proxy="uc-dash-signout">← Sign out</button>'
+      + '</nav></div>';
+  }
   function railHtml(active) {
-    const links = RAIL_ITEMS.map(function (it) {
+    // The alumni-office console shows only for members with the server-owned office_admin flag
+    // (the server checks the flag again on every /api/uc/office call).
+    const me = window.UC && window.UC.state && window.UC.state.user;
+    const items = me && me.office_admin ? RAIL_ITEMS.concat([['office', 'Alumni office', '330']]) : RAIL_ITEMS;
+    const links = items.map(function (it) {
       const on = active === it[0];
-      return '<a href="#' + it[0] + '" class="uc-rail-link' + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
+      return '<a href="#' + it[0] + '" class="uc-rail-link' + (TABS.indexOf(it[0]) >= 0 ? ' uc-tab' : '') + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
         + ' style="--h:' + it[2] + '"' + (on ? ' aria-current="page"' : '') + '>'
         + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1]
         + (it[0] === 'notifications' ? '<span class="uc-rail-badge" id="uc-rail-notif-badge" hidden>0</span>' : '') + '</a>';
@@ -62,6 +140,8 @@ document.addEventListener('DOMContentLoaded', () => {
       + '<div class="uc-rail-inner">'
       + '<a class="uc-rail-brand" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-256.png" alt="" width="56" height="56"><span class="uc-serif">UniCircle</span></a>'
       + links
+      + '<button type="button" class="uc-rail-link uc-rail-more' + (TABS.indexOf(active) < 0 ? ' active' : '') + '" aria-expanded="false" aria-controls="uc-more-sheet" style="--h:45">'
+      + '<span class="uc-rail-dot" aria-hidden="true"></span>More</button>'
       + '<button type="button" class="uc-rail-link" id="uc-rail-msgs" data-route="messages" style="--h:25">'
       + '<span class="uc-rail-dot" aria-hidden="true"></span>Messages<span class="uc-rail-badge" id="uc-rail-badge" hidden>0</span></button>'
       + '<button type="button" class="uc-rail-link uc-jev-btn" id="uc-rail-jev" aria-pressed="false" aria-label="Talk to Jev, the assistant (shortcut V)" aria-keyshortcuts="v" style="--h:200"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>Jev</button>'
@@ -112,6 +192,65 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Phone / tablet bars: forward clicks to the rail's buttons, mirror badges and Jev's pressed state, More sheet.
+  let _mirrorObs = [];
+  function wireMobileBars() {
+    _mirrorObs.forEach((o) => o.disconnect()); _mirrorObs = [];
+    document.querySelectorAll('[data-proxy]').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); closeMore(true);
+      const t = document.getElementById(b.getAttribute('data-proxy')); if (t) t.click();
+    }));
+    const sync = (el) => {
+      const src = document.getElementById(el.getAttribute('data-mirror')); if (!src) return;
+      if (el.textContent !== src.textContent) el.textContent = src.textContent;
+      el.hidden = src.hidden;
+    };
+    document.querySelectorAll('[data-mirror]').forEach((el) => {
+      const src = document.getElementById(el.getAttribute('data-mirror')); if (!src) return;
+      sync(el);
+      const o = new MutationObserver(() => sync(el));
+      o.observe(src, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+      _mirrorObs.push(o);
+    });
+    document.querySelectorAll('[data-mirror-pressed]').forEach((el) => {
+      const src = document.getElementById(el.getAttribute('data-mirror-pressed')); if (!src) return;
+      const s2 = () => el.setAttribute('aria-pressed', src.getAttribute('aria-pressed') || 'false');
+      s2();
+      const o = new MutationObserver(s2); o.observe(src, { attributes: true, attributeFilter: ['aria-pressed'] }); _mirrorObs.push(o);
+    });
+    document.querySelectorAll('[data-create]').forEach((b) => b.addEventListener('click', () => {
+      const focus = (n) => { const t = document.getElementById('uc-feed-text'); if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); } else if (n > 0) setTimeout(() => focus(n - 1), 150); };
+      if (parseHash().page !== 'feed') window.location.hash = '#feed';
+      focus(20);
+    }));
+    document.querySelector('[data-appbar-search]')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = (e.target.q.value || '').trim();
+      window.location.hash = '#explore' + (q ? '?q=' + encodeURIComponent(q) : '');
+    });
+    const sheet = document.getElementById('uc-more-sheet');
+    if (!sheet) return;
+    document.querySelectorAll('.uc-rail-more, [data-more-toggle]').forEach((m) => m.addEventListener('click', () => (sheet.hidden ? openMore(m) : closeMore())));
+    sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('a')) closeMore(true); });
+  }
+  let _moreOpener = null;
+  function openMore(opener) {
+    const sheet = document.getElementById('uc-more-sheet');
+    if (!sheet) return;
+    _moreOpener = opener || document.querySelector('.uc-rail-more');
+    sheet.hidden = false;
+    document.querySelectorAll('.uc-rail-more, [data-more-toggle]').forEach((m) => m.setAttribute('aria-expanded', 'true'));
+    const first = sheet.querySelector('a, button'); if (first) first.focus();
+  }
+  function closeMore(keepFocus) {
+    const sheet = document.getElementById('uc-more-sheet');
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    document.querySelectorAll('.uc-rail-more, [data-more-toggle]').forEach((m) => m.setAttribute('aria-expanded', 'false'));
+    if (_moreOpener && !keepFocus) _moreOpener.focus();
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(); });
+
   // Common wiring for every shell page: profile, sign-out, header search.
   function initShell(pageName) {
     document.body.classList.add('uc-has-rail');
@@ -122,6 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.UC) window.UC.openChat();
     });
     if (window.UCChat && window.UCChat.mountDock) window.UCChat.mountDock(document.getElementById('uc-dock'));
+    wireMobileBars();
     document.getElementById('uc-dash-signout')?.addEventListener('click', () => {
       try { localStorage.removeItem('uc_auth'); } catch (e) { /* ignore */ }
       window.location.hash = '';
@@ -264,7 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
         appViewport.innerHTML = html;
       } else {
         appViewport.innerHTML = '<div class="uc-dashboard-shell">'
-          + '<div class="uc-main-col"><a class="uc-topbrand" href="#feed" aria-label="UniCircle home"><img src="assets/img/logo-u-badge-128.png" alt="" width="32" height="32"><span class="uc-serif">UniCircle</span></a>' + html + '</div>' + railHtml(pageName) + '</div>';
+          + leftbarHtml(pageName) + '<div class="uc-main-col">' + appbarHtml(pageName) + html + footbarHtml() + '</div>' + railHtml(pageName) + moreSheetHtml(pageName) + '</div>';
       }
       document.body.classList.toggle('uc-has-rail', pageName !== 'landing');
       if (failed) { if (pageName !== 'landing') initShell(pageName); } else initializePageInteractivity(pageName);

@@ -125,3 +125,38 @@
   .uc-sec-other-top { flex-direction: column; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .uc-sec-tile-meta { transition: none; } }
+
+/* ---------- Alumni office console (#office, js/pages/office.js) ---------- */
+.uc-office-page .uc-sc-pagehead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.uc-off-sec { margin: 28px 0; }
+.uc-off-h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 12px; }
+.uc-off-h3 { font-size: .95rem; font-weight: 600; margin: 0 0 8px; }
+.uc-off-fine { font-size: .85rem; color: var(--uc-muted, #5b6472); margin: 6px 0; }
+.uc-off-card { padding: 20px; }
+.uc-off-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.uc-off-stat { background: var(--uc-card-solid, #fff); border: 1px solid var(--uc-border, #e3e6ea); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.uc-off-stat b { font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.uc-off-stat span { font-size: .82rem; color: var(--uc-muted, #5b6472); }
+.uc-off-stat.is-alert { border-color: #c2410c; }
+.uc-off-stat.is-alert b { color: #c2410c; }
+.uc-off-two { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
+.uc-off-tablewrap { overflow-x: auto; }
+.uc-off-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.uc-off-table th, .uc-off-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--uc-border, #e3e6ea); }
+.uc-off-table td:last-child, .uc-off-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.uc-off-bars { list-style: none; margin: 0; padding: 0; }
+.uc-off-bars li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--uc-border, #e3e6ea); font-size: .9rem; }
+.uc-off-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.uc-off-item { background: var(--uc-card-solid, #fff); border: 1px solid var(--uc-border, #e3e6ea); border-radius: 12px; padding: 12px 14px; }
+.uc-off-meta { font-size: .82rem; color: var(--uc-muted, #5b6472); }
+.uc-off-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--uc-border, #e3e6ea); color: inherit; font-size: .75rem; text-transform: capitalize; }
+.uc-off-quote { margin: 8px 0; padding: 0 0 0 10px; border-left: 3px solid var(--uc-border, #e3e6ea); white-space: pre-wrap; overflow-wrap: anywhere; }
+.uc-off-resolve, .uc-off-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.uc-off-resolve input, .uc-off-search input { flex: 1 1 220px; min-height: 40px; padding: 8px 10px; border: 1px solid var(--uc-border-2, #cfd4da); border-radius: 8px; font: inherit; }
+.uc-off-search select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--uc-border-2, #cfd4da); border-radius: 8px; font: inherit; }
+.uc-off-ann { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+.uc-off-ann label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; font-weight: 500; }
+.uc-off-ann input, .uc-off-ann textarea { background: var(--uc-bg, #fff); color: var(--uc-ink, inherit); padding: 8px 10px; border: 1px solid var(--uc-border-2, #cfd4da); border-radius: 8px; font: inherit; }
+.uc-off-ann button { align-self: flex-start; }
+.uc-office-page button { min-height: 40px; }
+@media (max-width: 760px) { .uc-off-two { grid-template-columns: 1fr; } }

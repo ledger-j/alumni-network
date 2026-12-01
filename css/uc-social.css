@@ -245,3 +245,12 @@ a.uc-sc-cname:hover { text-decoration: underline; }
   .uc-sc-skel i, .uc-sc-pop .iconify, .uc-sc-menu { animation: none !important; }
   .uc-sc-mbtn img { transition: none; }
 }
+
+/* Wave F: live "new posts" pill above the feed list (js/pages/feed.js) */
+.uc-sc-newpill { position: sticky; top: 12px; z-index: 5; display: block; margin: 0 auto 12px; padding: 8px 18px;
+  border: 0; border-radius: 999px; background: var(--uc-ink, #1f2a24); color: #fff; font: inherit; font-size: 14px;
+  font-weight: 600; cursor: pointer; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
+.uc-sc-newpill:hover { filter: brightness(1.15); }
+.uc-sc-newpill:focus-visible { outline: 3px solid var(--uc-accent, #3c7a5a); outline-offset: 2px; }
+.uc-sc-newpill[hidden] { display: none; }
+@media (max-width: 860px) { .uc-sc-newpill { top: calc(72px + env(safe-area-inset-top, 0px)); } }

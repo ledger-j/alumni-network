@@ -805,6 +805,33 @@
     moreBtn && moreBtn.addEventListener('click', () => load(true));
     root.querySelector('[data-uc-feed-refresh]')?.addEventListener('click', () => { load(false); loadAnnouncements(); });
 
+    // Live: posts by others arrive over SSE (js/uc-notif.js fires uc:rt-post). Never re-render under the reader:
+    // show a pill "N new posts" above the list; a click reloads page 1 and scrolls to the top.
+    const fresh = new Set();
+    let pill = null;
+    function onRtPost(ev) {
+      if (!list.isConnected) { document.removeEventListener('uc:rt-post', onRtPost); return; }
+      const p = ev.detail || {};
+      if (!p.id || st.posts.has(p.id) || p.kind === 'announcement') return;
+      if (tag && String(p.tags || '').indexOf(',' + tag + ',') < 0) return;
+      fresh.add(p.id);
+      if (!pill) {
+        pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'uc-sc-newpill';
+        pill.addEventListener('click', () => {
+          fresh.clear(); pill.hidden = true;
+          load(false);
+          list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        list.parentNode.insertBefore(pill, list);
+      }
+      pill.hidden = false;
+      pill.textContent = fresh.size === 1 ? '1 new post · show' : fresh.size + ' new posts · show';
+      pill.setAttribute('aria-live', 'polite');
+    }
+    document.addEventListener('uc:rt-post', onRtPost);
+
     // ------------------------------------------------------------------ composer
     function focusComposer() {
       if (!ta) return;

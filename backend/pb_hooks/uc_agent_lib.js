@@ -9,10 +9,14 @@
 
 const MIN_KEY = 32;
 const PER_PAGE_MAX = 50;
+const EXPORT_MAX = 20000;   // office CSV export cap (rows)
 
 function cut(s, n) { s = String(s == null ? "" : s); return s.length > n ? s.slice(0, n) : s; }
 function pbTime(ms) { return new Date(ms).toISOString().replace("T", " "); }   // PB datetime text format
 function err(status, message) { return { status: status, message: message, data: {} }; }
+
+// Set by handleOffice for the duration of one (synchronous) request: audit rows then name the office member.
+let ACTOR = "";
 
 function audit(e, status, note) {
   try {
@@ -22,7 +26,7 @@ function audit(e, status, note) {
     rec.set("status", status);
     rec.set("ip", cut(e.realIP() || "", 64));
     rec.set("agent", cut(e.request.header.get("User-Agent") || "", 120));
-    rec.set("note", cut(note || "", 300));
+    rec.set("note", cut((ACTOR ? "office:" + ACTOR + " " : "") + (note || ""), 300));
     $app.save(rec);
   } catch (x) {
     console.log("uc_agent: audit write failed: " + x);
@@ -269,15 +273,18 @@ H.resolve = function (e) {
   }
   const cur = rep.getString("status");
   if (cur && cur !== "open") return send(e, 409, err(409, "This report is already " + cur + "."), "resolve " + id + ": already " + cur);
+  // Atomic claim: only the request whose UPDATE changes a still-open report wins; parallel resolves get 409.
+  // (A read-then-save let 2-9 of 10 simultaneous resolves through, each with its own outcome.)
+  const claim = $app.db().newQuery("UPDATE reports SET status = {:st}, resolution = {:res}, updated = {:now} WHERE id = {:id} AND (status = 'open' OR status = '' OR status IS NULL)")
+    .bind({ st: status, res: resolution, now: pbTime(Date.now()), id: rep.id }).execute();
+  if (claim.rowsAffected() !== 1) return send(e, 409, err(409, "This report was just resolved by someone else."), "resolve " + id + ": lost the race");
   const it = reportItem(rep);
   if (status === "actioned" && it.record && it.type !== "user") {
     it.record.set("hidden", true);
     $app.save(it.record);
     it.hidden = true;
   }
-  rep.set("status", status);
-  rep.set("resolution", resolution);
-  $app.save(rep);
+  rep = $app.findRecordById("reports", rep.id);
   return send(e, 200, reportOut(rep, {}, it), "resolve " + id + " " + status + (status === "actioned" ? " (hid " + it.type + " " + it.id + ")" : ""));
 };
 
@@ -314,6 +321,82 @@ H.audit = function (e) {
   return send(e, 200, { page: pg.page, perPage: pg.perPage, totalItems: res.total, items: items }, "page=" + pg.page);
 };
 
+// ------------------------------------------------------------------ alumni-office console (M7)
+// Members by programme and graduation year, plus members active in the last 30 days per programme.
+H.breakdown = function (e) {
+  const d30 = pbTime(Date.now() - 30 * 864e5);
+  const rows = arrayOf(new DynamicModel({ programme: "", grad_year: 0, n: 0 }));
+  $app.db().newQuery("SELECT programme, grad_year, COUNT(*) AS n FROM users GROUP BY programme, grad_year ORDER BY programme, grad_year").all(rows);
+  const act = arrayOf(new DynamicModel({ programme: "", n: 0 }));
+  const unions = [];
+  if (hasCollection("posts")) unions.push("SELECT author AS u FROM posts WHERE created >= {:d30}");
+  if (hasCollection("comments")) unions.push("SELECT author AS u FROM comments WHERE created >= {:d30}");
+  if (hasCollection("post_likes")) unions.push("SELECT user AS u FROM post_likes WHERE created >= {:d30}");
+  if (hasCollection("rsvps")) unions.push("SELECT user AS u FROM rsvps WHERE created >= {:d30}");
+  if (unions.length) {
+    $app.db().newQuery("SELECT users.programme AS programme, COUNT(DISTINCT users.id) AS n FROM users JOIN (" + unions.join(" UNION ")
+      + ") a ON a.u = users.id GROUP BY users.programme ORDER BY n DESC").bind({ d30: d30 }).all(act);
+  }
+  const out = {
+    by_programme_year: rows.map((r) => ({ programme: r.programme || "", grad_year: r.grad_year || 0, members: r.n })),
+    active_30d_by_programme: act.map((r) => ({ programme: r.programme || "", active: r.n })),
+    generated: pbTime(Date.now()),
+  };
+  return send(e, 200, out, "");
+};
+
+// CSV export for the alumni office: no emails, phone numbers or secrets; cells that start with = + - @
+// are prefixed with ' so a spreadsheet never runs them as formulas.
+function csvCell(v) {
+  let s = String(v == null ? "" : v).replace(/[\r\n]+/g, " ");
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+H.csv = function (e) {
+  const rows = arrayOf(new Record);
+  $app.recordQuery("users").orderBy("created ASC").limit(EXPORT_MAX).all(rows);
+  const head = ["id", "name", "headline", "location", "programme", "grad_year", "tutorial_group", "role", "mentor", "supporter", "created"];
+  const lines = [head.join(",")].concat(rows.map((r) => { const m = memberOut(r); return head.map((k) => csvCell(m[k])).join(","); }));
+  audit(e, 200, "members.csv rows=" + rows.length);
+  e.response.header().set("Content-Disposition", 'attachment; filename="unicircle-members.csv"');
+  e.response.header().set("Cache-Control", "no-store");
+  return e.blob(200, "text/csv; charset=utf-8", toBytes("﻿" + lines.join("\r\n") + "\r\n"));
+};
+
+// An office announcement is posted under the office member's own name (not the agent author).
+H.officeAnnounce = function (e) {
+  const body = e.requestInfo().body || {};
+  const title = String(body.title || "").trim(), text = String(body.text || "").trim();
+  if (!title || title.length > 160) return send(e, 400, err(400, "title must be 1-160 characters."), "announce: bad title");
+  if (!text || text.length > 5000) return send(e, 400, err(400, "text must be 1-5000 characters."), "announce: bad text");
+  const post = new Record($app.findCollectionByNameOrId("posts"));
+  post.set("author", e.auth.id);
+  post.set("title", title);
+  post.set("text", text);
+  post.set("kind", "announcement");
+  $app.save(post);
+  return send(e, 200, postOut(post, {}), "announcement " + post.id + ": " + cut(title, 120));
+};
+
+const OFFICE_ROUTES = { stats: 1, members: 1, posts: 1, hide: 1, unhide: 1, reports: 1, resolve: 1, breakdown: 1, csv: 1, officeAnnounce: 1 };
+
+// Entry point for office routes: a signed-in member with the server-owned flag office_admin.
+function handleOffice(e, name) {
+  const a = e.auth;
+  ACTOR = a && a.id ? a.id : "anonymous";   // refusals of anonymous calls are audited as office:anonymous
+  try {
+    if (!a || a.collection().name !== "users") return send(e, 401, err(401, "Sign in first."), "office refused: not signed in");
+    if (!a.getBool("office_admin")) return send(e, 403, err(403, "This page is for the alumni office."), "office refused: not office_admin");
+    if (!OFFICE_ROUTES[name]) return send(e, 404, err(404, "Unknown."), "office unknown " + name);
+    return H[name](e);
+  } catch (x) {
+    console.log("uc_office: " + name + " failed: " + x);
+    return send(e, 500, err(500, "Something went wrong."), cut(name + " failed: " + x, 300));
+  } finally {
+    ACTOR = "";
+  }
+}
+
 // Entry point for every keyed route: auth, then the handler; any refusal or crash is audited too.
 function handle(e, name) {
   const st = checkKey(e);
@@ -335,4 +418,4 @@ function openapi(e) {
   return e.json(200, SPEC);
 }
 
-module.exports = { handle: handle, openapi: openapi, SPEC: SPEC };
+module.exports = { handle: handle, handleOffice: handleOffice, openapi: openapi, SPEC: SPEC };
