@@ -2,6 +2,13 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-12-02 - Maxime (with Claude) - maxime/waitlist-role-hometown
+- Changed: `waitlist.html` form. No role is preselected any more (alumni were saved as students because Student was): Join without a pick is refused, and location + questions show once a role is picked. Students are asked for their Hometown (`city`, required) and Exchange city (optional); alumni and university keep City + Neighbourhood. No backend change: the exchange city is sent in the existing `neighbourhood` field as "Exchange: <city>". The done message names no city for students. `privacy.html` waitlist row lists both.
+- Data meaning from this deploy on: a student's `city` is the hometown, and `neighbourhood` is empty or "Exchange: ...". Older student rows keep the city they were in (mostly Maastricht), and some older alumni rows say student.
+- Verified: click test in Chrome at 1280 and 390 px against a local fake API 35/35 (the same test fails on dd6c9e5); ci-static 0, privacy 0, crawler 0 broken same-origin.
+- Unverified: `tools/test-waitlist-outbox.mjs` (no Playwright here; field names it uses are unchanged), Safari/Firefox, a sign-up against `api.unicircle.eu`.
+- Needs Jean: KAS deploy after merge (drift check first). Optional, backend: `waitlist_mail.js` says "joining as a student in <city>", which is the hometown from now on.
+
 ## 2026-12-01 (waitlist no-loss) - Claude - claude/waitlist-no-loss (UNICI-64)
 - Deploy before this branch: PR #26 merged (be45a23); unicircle.eu deployed from origin/uc-next be45a23 after the drift plan (36 files; public pages differed only by asset stamps), VERIFIED 138/138 over HTTPS, one backup `_backups/unicircle.eu-latest.tgz` overwritten. Jean then ran the LMS block (init_schema + uc_office/uc_agent_lib/uc_supporter hooks + restart); Claude did not re-probe the API after that.
 - Changed: `js/uc-waitlist-form-v2.js` keeps a sign-up it cannot deliver (offline, 15 s timeout, 404/408/429/5xx) in a localStorage outbox and sends it by itself (backoff 5 s to 5 min while open, on `online`, on the next visit); a resend of a row the server already has comes back "already on the list", so no duplicates. The visitor sees "Saved on this device ..." and then "Sent". Kept at most 30 days, removed on delivery. Gate `tools/test-waitlist-outbox.mjs` (13 checks, own fake API on 8097).

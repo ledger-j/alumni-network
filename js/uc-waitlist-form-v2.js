@@ -9,8 +9,8 @@
      UCWaitlist.mount(form, done, { source, extra(role), onDone(body, dup) })
 
    The form may contain any subset of these fields — missing ones are skipped:
-     [data-role] tabs (alumnus | student | university_staff), name, email*, institution,
-     city*, neighbourhood, programme / programme_s, grad_year, tutorial,
+     [data-role] tabs (alumnus | student | university_staff; none active = must be picked), name, email*,
+     institution, city* (data-ph-student: its label for students), exchange_city (students), neighbourhood, programme / programme_s, grad_year, tutorial,
      interests (checkboxes), consent*, [data-for="<role>"] blocks shown per role,
      .uc-err (error line), .uc-wl-submit (button). In `done`: [data-done-msg].
    API base: ?api=… (remembered) → localStorage uc_api_base → https://api.unicircle.eu
@@ -35,6 +35,7 @@
     return api.replace(/\/$/, '');
   }
 
+  const EXCHANGE = 'Exchange: ';
   const REQUIRED = ['situation', 'goal', 'obstacle', 'tried', 'commitment'];   // the five questions
 
   // ---- outbox: nothing typed is lost when the API is briefly unreachable ----------------------
@@ -120,10 +121,25 @@
     const f = form.elements;
     const val = (n) => (f[n] && f[n].value ? f[n].value.trim() : '');
     const tick = (v, on) => { const c = form.querySelector('input[name=interests][value=' + v + ']'); if (c) c.checked = on; };
-    let role = (form.querySelector('[data-role].active') || {}).dataset?.role || 'alumnus';
+    // Tabs but none active: the visitor has to pick (2 Dec 2026). A form without tabs is an alumni form, as before.
+    const tabs = [...form.querySelectorAll('[data-role]')];
+    let role = (form.querySelector('[data-role].active') || {}).dataset?.role || (tabs.length ? '' : 'alumnus');
+    // The city field means two things: a student's hometown, everyone else's city. Each keeps its own text.
+    const cityBase = f.city ? { ph: f.city.placeholder, ac: f.city.getAttribute('autocomplete') || '' } : null;
+    const cityText = {};
+    const cityKind = (r) => (r === 'student' && f.city && f.city.dataset.phStudent ? 'hometown' : 'city');
 
     function setRole(r) {
+      if (f.city) {
+        const from = role ? cityKind(role) : cityKind(r), to = cityKind(r);
+        if (from !== to) { cityText[from] = f.city.value; f.city.value = cityText[to] || ''; }
+        f.city.placeholder = to === 'hometown' ? f.city.dataset.phStudent : cityBase.ph;
+        f.city.setAttribute('autocomplete', to === 'hometown' ? 'off' : cityBase.ac);   // no autofill of the current address
+      }
       role = r;
+      const group = form.querySelector('.uc-tabs--missing');
+      if (group && r) { group.classList.remove('uc-tabs--missing'); if (err) err.hidden = true; }
+      form.querySelectorAll('[data-role-none]').forEach((el) => { el.hidden = !!r; });
       form.querySelectorAll('[data-role]').forEach((b) => {
         const on = b.dataset.role === r;
         b.classList.toggle('active', on); b.setAttribute('aria-checked', on);
@@ -140,8 +156,7 @@
     const group = form.querySelector('[role=radiogroup]');
     if (group) group.addEventListener('keydown', (e) => {
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-      const tabs = [...form.querySelectorAll('[data-role]')];
-      const i = tabs.findIndex((t) => t.dataset.role === role);
+      const i = Math.max(0, tabs.findIndex((t) => t.dataset.role === role));
       const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
       setRole(next.dataset.role); next.focus();
     });
@@ -152,8 +167,13 @@
       e.preventDefault();
       if (err) err.hidden = true;
       const email = val('email'), city = val('city');
+      if (!role) {
+        if (group) group.classList.add('uc-tabs--missing');
+        tabs[0].focus();
+        return showErr('Please pick one first: Student, Alumni or University.');
+      }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { f.email.focus(); return showErr('Please enter a valid email address.'); }
-      if (f.city && !city) { f.city.focus(); return showErr('Which city are you in? City is enough — no street needed.'); }
+      if (f.city && !city) { f.city.focus(); return showErr(cityKind(role) === 'hometown' ? 'What’s your hometown? City is enough — no street needed.' : 'Which city are you in? City is enough — no street needed.'); }
       if (f.consent && !f.consent.checked) { f.consent.focus(); return showErr('Please tick the box so we can email you when your spot opens.'); }
 
       let interests = [...form.querySelectorAll('input[name=interests]:checked')].map((c) => c.value);
@@ -165,7 +185,9 @@
         email, role, city,
         name: val('name'),
         institution: val('institution'),
-        neighbourhood: val('neighbourhood'),
+        // Students' exchange city rides in this existing field (no new backend field), with its own label.
+        neighbourhood: role === 'student' && f.exchange_city
+          ? (val('exchange_city') ? EXCHANGE + val('exchange_city') : '') : val('neighbourhood'),
         programme: role === 'student' ? (val('programme_s') || val('programme')) : val('programme'),
         grad_year: role === 'alumnus' ? val('grad_year') : '',
         tutorial: role === 'student' ? val('tutorial') : '',
@@ -200,13 +222,16 @@
       }
     });
 
+    // A hometown is not where a spot opens, so students' messages leave the place out.
+    const where = (body) => (cityKind(body.role) === 'hometown' ? '' : ' in ' + body.city);
+
     // A queued sign-up from this form reached the server: say so.
     let pending = '';
     listeners.push((body) => {
       if (!pending || String(body.email).toLowerCase() !== pending) return;
       pending = '';
       const msg = done && done.querySelector('[data-done-msg]');
-      if (msg) msg.textContent = 'Sent ✓ You’re on the list. We’ll email you as soon as your spot opens in ' + body.city + '.';
+      if (msg) msg.textContent = 'Sent ✓ You’re on the list. We’ll email you as soon as your spot opens' + where(body) + '.';
     });
 
     function finish(body, dup, queued) {
@@ -220,7 +245,7 @@
           : dup
           ? 'You were already on the list — we’ll email you as soon as your spot opens.'
           : 'We’ve sent a confirmation to ' + body.email + ' (check spam if it’s not there in a minute). '
-            + (first ? first + ', w' : 'W') + 'e’ll email you again as soon as your spot opens in ' + body.city + '.';
+            + (first ? first + ', w' : 'W') + 'e’ll email you again as soon as your spot opens' + where(body) + '.';
         done.focus();
         const share = done.querySelector('[data-share]');
         if (share) share.addEventListener('click', async () => {
