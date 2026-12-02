@@ -276,11 +276,11 @@
               <input name="email" type="email" placeholder="Email address" autocomplete="email" required class="uc-input-pill">
 
               <!-- Shown once a role is picked. Students give their hometown (everyone answered "Maastricht", which we
-                   know) and, if they like, their exchange city; it is sent in the neighbourhood field as "Exchange: …". -->
+                   know) and, if they like, their exchange city; it has its own field, exchange_city. -->
               <div class="uc-wl-row" data-for="student alumnus university_staff" hidden>
                 <input name="city" type="text" placeholder="City (for the map)" data-ph-student="Hometown" autocomplete="address-level2" required class="uc-input-pill" maxlength="80">
                 <input name="neighbourhood" type="text" placeholder="Neighbourhood (optional)" data-for="alumnus university_staff" hidden class="uc-input-pill" maxlength="80">
-                <input name="exchange_city" type="text" placeholder="Exchange city (optional)" data-for="student" hidden autocomplete="off" class="uc-input-pill" maxlength="70">
+                <input name="exchange_city" type="text" placeholder="Exchange city (optional)" data-for="student" hidden autocomplete="off" class="uc-input-pill" maxlength="80">
               </div>
 
               <!-- Shown only when another page's form handed the visitor over (details already filled in) -->
