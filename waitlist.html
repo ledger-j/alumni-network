@@ -265,8 +265,9 @@
             <!-- Step 1: about you -->
             <div class="uc-v2-step">
               <div class="uc-eyebrow" style="text-align:left;">I am</div>
-              <div class="uc-tabs" role="radiogroup" aria-label="I am">
-                <button type="button" class="uc-tab active" data-role="student" role="radio" aria-checked="true">Student</button>
+              <!-- No role is preselected (Maxime, 2 Dec 2026): alumni were saved as students because Student was. -->
+              <div class="uc-tabs uc-v2-roles" role="radiogroup" aria-label="I am" aria-required="true">
+                <button type="button" class="uc-tab" data-role="student" role="radio" aria-checked="false">Student</button>
                 <button type="button" class="uc-tab" data-role="alumnus" role="radio" aria-checked="false">Alumni</button>
                 <button type="button" class="uc-tab" data-role="university_staff" role="radio" aria-checked="false">University</button>
               </div>
@@ -274,14 +275,17 @@
               <input name="name" type="text" placeholder="Full name" autocomplete="name" required class="uc-input-pill" maxlength="120">
               <input name="email" type="email" placeholder="Email address" autocomplete="email" required class="uc-input-pill">
 
-              <div class="uc-wl-row">
-                <input name="city" type="text" placeholder="City (for the map)" autocomplete="address-level2" required class="uc-input-pill" maxlength="80">
-                <input name="neighbourhood" type="text" placeholder="Neighbourhood (optional)" class="uc-input-pill" maxlength="80">
+              <!-- Shown once a role is picked. Students give their hometown (everyone answered "Maastricht", which we
+                   know) and, if they like, their exchange city; it is sent in the neighbourhood field as "Exchange: …". -->
+              <div class="uc-wl-row" data-for="student alumnus university_staff" hidden>
+                <input name="city" type="text" placeholder="City (for the map)" data-ph-student="Hometown" autocomplete="address-level2" required class="uc-input-pill" maxlength="80">
+                <input name="neighbourhood" type="text" placeholder="Neighbourhood (optional)" data-for="alumnus university_staff" hidden class="uc-input-pill" maxlength="80">
+                <input name="exchange_city" type="text" placeholder="Exchange city (optional)" data-for="student" hidden autocomplete="off" class="uc-input-pill" maxlength="70">
               </div>
 
               <!-- Shown only when another page's form handed the visitor over (details already filled in) -->
               <p class="uc-v2-handoff" id="wl-handoff" hidden><b>Almost there.</b> Your details are filled in. Add your name, answer the questions below, then press Join.</p>
-              <p class="uc-v2-cta-note"><span data-survey-off>Takes 20 seconds.</span><span data-survey-only hidden>A few quick taps below help us open the right circles first.</span></p>
+              <p class="uc-v2-cta-note"><span data-survey-off>Takes 20 seconds.</span><span data-survey-only hidden><span data-role-none>Pick Student, Alumni or University to see your questions.</span><span data-for="student alumnus university_staff" hidden>A few quick taps below help us open the right circles first.</span></span></p>
             </div>
 
             <!-- Priestley's five questions (+ optional sixth), all on the page (js/uc-survey-v2.js → inline). -->

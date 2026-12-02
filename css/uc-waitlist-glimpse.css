@@ -342,3 +342,10 @@
 
 /* the italic line under the "For alumni" paragraph */
 .uc-glimpse .a4-mentor-line { display: block; margin-top: 12px; font-style: italic; color: var(--uc-ink); }
+
+/* ==========================================================================
+   ROLE TABS WITH NO PRESELECTION (2 Dec): while none is picked, each tab shows its own
+   outline so the row reads as a choice; red when Join was pressed without a pick
+   ========================================================================== */
+.uc-glimpse .uc-v2-roles:not(:has(.uc-tab.active)) .uc-tab { background: rgba(255,255,255,.75); box-shadow: inset 0 0 0 1px var(--uc-border); color: var(--uc-ink); }
+.uc-glimpse .uc-v2-roles.uc-tabs--missing { border-color: #b3261e !important; }
