@@ -35,7 +35,6 @@
     return api.replace(/\/$/, '');
   }
 
-  const EXCHANGE = 'Exchange: ';
   const REQUIRED = ['situation', 'goal', 'obstacle', 'tried', 'commitment'];   // the five questions
 
   // ---- outbox: nothing typed is lost when the API is briefly unreachable ----------------------
@@ -185,9 +184,9 @@
         email, role, city,
         name: val('name'),
         institution: val('institution'),
-        // Students' exchange city rides in this existing field (no new backend field), with its own label.
-        neighbourhood: role === 'student' && f.exchange_city
-          ? (val('exchange_city') ? EXCHANGE + val('exchange_city') : '') : val('neighbourhood'),
+        // The field the visitor cannot see is never sent (a role switch keeps what was typed in it).
+        neighbourhood: role === 'student' && f.exchange_city ? '' : val('neighbourhood'),
+        exchange_city: role === 'student' ? val('exchange_city') : '',   // backend/waitlist_answers_schema.py
         programme: role === 'student' ? (val('programme_s') || val('programme')) : val('programme'),
         grad_year: role === 'alumnus' ? val('grad_year') : '',
         tutorial: role === 'student' ? val('tutorial') : '',

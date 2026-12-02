@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""UniCircle waitlist answers (idempotent): adds the V2 questions' answer fields to the
-existing `waitlist` collection. No new collection: the answers travel in the same sign-up
+"""UniCircle waitlist answers (idempotent): adds the V2 questions' answer fields, and the students'
+exchange city, to the existing `waitlist` collection. No new collection: the answers travel in the same sign-up
 request as the spot (js/uc-survey-v2.js + js/uc-waitlist-form-v2.js) and live on the same row.
 
 Why on the row: one request, one place, and the unsubscribe link (which deletes the row)
@@ -15,7 +15,7 @@ Run AFTER waitlist_schema.py (this reuses its login + helpers):
 --verify is a non-vacuous gate (exits 1 on any failure). Against a live PocketBase it proves:
   1. an anonymous join WITH answers is accepted, and a superuser reads back every answer exactly,
   2. an anonymous join WITHOUT answers still works (the V1 forms send none),
-  3. an answer over its length limit is refused and not stored,
+  3. an answer or exchange city over its length limit is refused and not stored,
   4. an anonymous visitor still CANNOT list rows or edit the answers,
 then deletes its own test rows (superuser) and checks they are gone.
 Test addresses are @example.invalid.
@@ -29,6 +29,8 @@ import waitlist_schema as ws  # reuses req() + ensure_token() + text()
 # typed characters), so the tap fields leave room for that. Lengths match the form's maxlength.
 ANSWERS = [("situation", 200), ("goal", 200), ("obstacle", 300), ("tried", 300),
            ("commitment", 200), ("sector", 80), ("note", 1000)]
+# Students' optional exchange city (2 Dec 2026), next to `city` (for students: their hometown). City only, never a street.
+PLACES = [("exchange_city", 80)]
 RECORDS = "/api/collections/waitlist/records"
 
 
@@ -38,14 +40,14 @@ def main():
     if st != 200:
         sys.exit(f"`waitlist` collection not found ({st}): run waitlist_schema.py first.")
     have = {f["name"] for f in cur.get("fields", [])}
-    add = [ws.text(name, False, maxlen) for name, maxlen in ANSWERS if name not in have]
+    add = [ws.text(name, False, maxlen) for name, maxlen in ANSWERS + PLACES if name not in have]
     if add:
         st, r = ws.req("PATCH", f"/api/collections/{cur['id']}", {"fields": cur["fields"] + add})
         if st != 200:
             sys.exit(f"waitlist update failed: {st} {r.get('message') or r}")
         print("waitlist: added", ", ".join(f["name"] for f in add))
     else:
-        print("waitlist: the answer fields are already there")
+        print("waitlist: the answer fields and exchange_city are already there")
     if "--verify" in sys.argv:
         sys.exit(verify())
 
@@ -70,10 +72,10 @@ def verify():
         (passes if ok else fails).append(label)
 
     tag = f"verify-answers-{int(time.time())}"
-    a_mail, b_mail, c_mail = (f"{tag}-{x}@example.invalid" for x in "abc")
+    a_mail, b_mail, c_mail, d_mail = (f"{tag}-{x}@example.invalid" for x in "abcd")
     row = {"role": "student", "city": "Testville", "consent": True, "source": tag}
     answers = {"situation": "bachelor_second", "goal": "internship", "obstacle": "no_reply, other: too shy",
-               "tried": "linkedin", "commitment": "prepare", "sector": "", "note": "Synthetic test note."}
+               "tried": "linkedin", "commitment": "prepare", "sector": "", "note": "Synthetic test note.", "exchange_city": "Exchangeville"}
 
     st, a = anon("POST", RECORDS, {**row, "email": a_mail, **answers})
     check(st == 200 and bool(a.get("id")), f"1. anonymous join with answers accepted (got {st})")
@@ -81,6 +83,8 @@ def verify():
     check(st == 400 and not b.get("id"), f"2. anonymous join without answers refused, long form only (got {st})")
     st, _ = anon("POST", RECORDS, {**row, "email": c_mail, **answers, "note": "x" * 1001})
     check(st == 400, f"3. a 1001-character note refused (got {st})")
+    st, _ = anon("POST", RECORDS, {**row, "email": d_mail, **answers, "exchange_city": "x" * 81})
+    check(st == 400, f"3a. an 81-character exchange city refused (got {st})")
     st, lst = anon("GET", RECORDS + "?perPage=50")
     check(st in (200, 403) and not lst.get("items"), f"4a. anonymous list sees 0 rows (got {st})")
     if a.get("id"):
@@ -95,7 +99,7 @@ def verify():
     check(all(got.get(k) == v for k, v in answers.items()),
           "1b. superuser reads back every answer exactly: "
           + ", ".join(f"{k}={'ok' if got.get(k) == v else repr(got.get(k))}" for k, v in answers.items()))
-    check(c_mail not in rows, "3b. the refused sign-up was not stored")
+    check(c_mail not in rows and d_mail not in rows, "3b. the refused sign-ups were not stored")
 
     for r in su.get("items", []):
         ws.req("DELETE", f"{RECORDS}/{r['id']}")

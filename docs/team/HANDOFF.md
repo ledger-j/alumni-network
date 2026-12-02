@@ -2,6 +2,13 @@
 
 Format: `## YYYY-MM-DD - who - branch/PR` then What changed / Unverified / Needs a human.
 
+## 2026-12-02 (exchange city) - Maxime (with Claude) - maxime/waitlist-exchange-city
+- Changed: the students' optional exchange city has its own PocketBase field `exchange_city` (max 80), added by `backend/waitlist_answers_schema.py`. The form sends it there; `neighbourhood` is empty for students. This replaces the "Exchange: ..." text in `neighbourhood` from PR #28, which was never live (live was dd6c9e5 when this was written).
+- CRM side (separate PR in ledger-j/unicircle-waitlist-crm, same branch name): column `exchangeCity`, sync, cockpit, and the updated copy of the schema script in `server/deployer/pb-scripts/`.
+- Verified (local PocketBase 0.39.4 with these hooks): schema twice, `waitlist_answers_schema.py --verify` 9/9, `verify_waitlist.py` 9/9; the real form in Chrome at 1280 and 390 px against that PocketBase 36/36 (PR #28's code fails 6 of the 36); the real sync on those rows against a fake CRM, `--check` 0 different. ci-static 0, privacy 0, crawler 0 broken same-origin.
+- Unverified: a real EspoCRM, Safari/Firefox, a sign-up against `api.unicircle.eu`, `tools/test-waitlist-outbox.mjs` (no Playwright here).
+- Needs Jean, in this order: (1) install and run the schema script on PocketBase, (2) CRM `deploy.sh --with-setup`, (3) KAS deploy. Published before (1), PocketBase silently drops the exchange city.
+
 ## 2026-12-02 - Maxime (with Claude) - maxime/waitlist-role-hometown
 - Changed: `waitlist.html` form. No role is preselected any more (alumni were saved as students because Student was): Join without a pick is refused, and location + questions show once a role is picked. Students are asked for their Hometown (`city`, required) and Exchange city (optional); alumni and university keep City + Neighbourhood. No backend change: the exchange city is sent in the existing `neighbourhood` field as "Exchange: <city>". The done message names no city for students. `privacy.html` waitlist row lists both.
 - Data meaning from this deploy on: a student's `city` is the hometown, and `neighbourhood` is empty or "Exchange: ...". Older student rows keep the city they were in (mostly Maastricht), and some older alumni rows say student.

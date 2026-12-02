@@ -45,9 +45,8 @@
       extra: joined.answers,   // the answers ride along in the same sign-up request
       onDone(body, dup) {
         // Put the new signup on the preview map as their own (local-only) dot.
-        // A student's dot sits in their exchange city when they gave one (js/uc-waitlist-form-v2.js sends it as "Exchange: …").
-        const ex = /^Exchange: (.+)$/.exec(body.neighbourhood || '');
-        if (preview) preview.addPoints([{ layer: body.role === 'student' ? 'students' : 'alumni', city: ex ? ex[1] : body.city, area: ex ? '' : body.neighbourhood, tutorial: 'Your tutorial', you: true }]);
+        // A student's dot sits in their exchange city when they gave one.
+        if (preview) preview.addPoints([{ layer: body.role === 'student' ? 'students' : 'alumni', city: body.exchange_city || body.city, area: body.neighbourhood, tutorial: 'Your tutorial', you: true }]);
         // The spot and the answers are saved: say thank you for the answers.
         joined(body, dup);
       },
