@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const routes = {
     feed: 'components/feed.html',
     network: 'components/network.html',
+    uni: 'components/uni.html',
     events: 'components/events.html',
     jobs: 'components/jobs.html',
     mentoring: 'components/mentoring.html',
@@ -46,6 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // dots are real nodes of the constellation behind it (see js/uc-constellation.js).
   const RAIL_ITEMS = [
     ['feed', 'Feed', '235'], ['explore', 'Explore', '210'], ['notifications', 'Notifications', '15'], ['network', 'Network', '275'],
+    ['uni', 'University Area', '220'], ['uni?u=maastricht', 'Maastricht University', '230', 'sub'],
     ['map', 'Map', '25'], ['mentoring', 'Mentor & Tutor', '45'],
     ['events', 'Events', '305'], ['pbl-hub', 'Case Hub', '145'],
     ['jobs', 'Jobs', '185'], ['benefits', 'Why UniCircle', '90'], ['profile', 'My profile', '260']
@@ -129,8 +131,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const me = window.UC && window.UC.state && window.UC.state.user;
     const items = me && me.office_admin ? RAIL_ITEMS.concat([['office', 'Alumni office', '330']]) : RAIL_ITEMS;
     const links = items.map(function (it) {
-      const on = active === it[0];
-      return '<a href="#' + it[0] + '" class="uc-rail-link' + (TABS.indexOf(it[0]) >= 0 ? ' uc-tab' : '') + (on ? ' active' : '') + '" data-route="' + it[0] + '"'
+      // A sub-item (it[3] === 'sub', e.g. one university under University Area) is the active entry for
+      // its route; its parent then shows as open instead of active.
+      const route = it[0].split('?')[0], hasSub = items.some((x) => x[3] === 'sub' && x[0].split('?')[0] === it[0]);
+      const on = active === route && !hasSub;
+      return '<a href="#' + it[0] + '" class="uc-rail-link' + (it[3] === 'sub' ? ' uc-rail-sub' : '') + (TABS.indexOf(it[0]) >= 0 ? ' uc-tab' : '') + (on ? ' active' : '') + (hasSub && active === route ? ' uc-rail-open' : '') + '" data-route="' + it[0] + '"'
         + ' style="--h:' + it[2] + '"' + (on ? ' aria-current="page"' : '') + '>'
         + '<span class="uc-rail-dot" aria-hidden="true"></span>' + it[1]
         + (it[0] === 'notifications' ? '<span class="uc-rail-badge" id="uc-rail-notif-badge" hidden>0</span>' : '') + '</a>';

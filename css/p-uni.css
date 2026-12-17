@@ -1,0 +1,135 @@
+/* University Area (#uni) — a themable, rearrangeable space per university.
+   Every colour/font comes from CSS variables set on .uni-root by js/pages/uni.js,
+   so a university's corporate identity is data, not code. */
+.uni-root {
+  --uni-primary: #000830; --uni-accent: #345BD0; --uni-soft: #BEDDF7; --uni-warm: #F9C3B8;
+  --uni-highlight: #F1E798; --uni-deep: #003438; --uni-bg: #FCFCFC; --uni-ink: #000830;
+  --uni-radius: 6px; --uni-head: Aptos, "Segoe UI", system-ui, sans-serif; --uni-body: Aptos, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--uni-body); color: var(--uni-ink); background: var(--uni-bg);
+  background-image: var(--uni-bg-img, none); background-size: cover; background-attachment: fixed;
+  border-radius: var(--uni-radius); padding: 0 0 32px; min-height: 70vh;
+}
+.uni-root h2, .uni-root h3, .uni-hero h1 { font-family: var(--uni-head); color: var(--uni-primary); margin: 0; letter-spacing: -0.01em; }
+.uni-root a { color: var(--uni-accent); }
+
+/* ---- top bar ---- */
+.uni-topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 18px;
+  background: #fff; border-bottom: 3px solid var(--uni-primary); border-radius: var(--uni-radius) var(--uni-radius) 0 0; }
+.uni-topbar img { height: 26px; width: auto; display: block; }
+.uni-topbar-l { display: flex; align-items: center; gap: 14px; }
+.uni-switch { width: auto !important; max-width: 260px; font: inherit; padding: 6px 8px; border: 1px solid #c9ccd6; border-radius: var(--uni-radius); background: #fff; color: var(--uni-ink); }
+.uni-btn { font: inherit; font-weight: 600; cursor: pointer; border-radius: var(--uni-radius); padding: 8px 14px; min-height: 36px;
+  border: 1px solid var(--uni-primary); background: #fff; color: var(--uni-primary); }
+.uni-btn.primary { background: var(--uni-primary); color: #fff; }
+.uni-btn:hover { filter: brightness(1.1); }
+.uni-btn:focus-visible, .uni-root button:focus-visible { outline: 3px solid var(--uni-accent); outline-offset: 2px; }
+.uni-demo { font-size: 12px; color: #5a5f73; padding: 6px 18px; background: var(--uni-highlight); }
+
+/* ---- hero ---- */
+.uni-hero { position: relative; min-height: 240px; display: flex; align-items: flex-end; color: #fff; overflow: hidden;
+  background: var(--uni-primary) center/cover no-repeat; border-radius: var(--uni-radius); }
+.uni-hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--uni-primary) 0%, color-mix(in srgb, var(--uni-primary) 55%, transparent) 60%, transparent 100%); }
+.uni-hero-in { position: relative; padding: 28px 30px; max-width: 640px; }
+.uni-hero h1 { color: #fff; font-size: clamp(28px, 3.4vw, 42px); line-height: 1.1; }
+.uni-hero p { margin: 10px 0 0; font-size: 17px; opacity: .92; }
+.uni-hero img { height: 30px; margin-bottom: 18px; }
+
+/* ---- grid ---- */
+.uni-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; padding: 18px; }
+.uni-block { grid-column: span var(--span, 6); background: #fff; border-radius: var(--uni-radius); padding: 18px 20px;
+  box-shadow: 0 1px 2px rgba(0, 8, 48, .06), 0 0 0 1px rgba(0, 8, 48, .07); min-width: 0; position: relative; }
+.uni-block.flush { padding: 0; }
+.uni-block h2 { font-size: 20px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.uni-block h2::before { content: ""; width: 10px; height: 10px; background: var(--uni-accent); border-radius: 2px; flex: none; }
+.uni-block.flush h2::before { display: none; }
+@media (max-width: 980px) { .uni-block { grid-column: span 12 !important; } }
+
+/* ---- edit mode ---- */
+.uni-root.editing .uni-block { outline: 2px dashed color-mix(in srgb, var(--uni-accent) 60%, transparent); outline-offset: 2px; cursor: grab; }
+.uni-root.editing .uni-block.dragging { opacity: .4; }
+.uni-root.editing .uni-block.drop-before { box-shadow: -6px 0 0 var(--uni-accent); }
+.uni-tools { display: none; position: absolute; top: 6px; right: 6px; z-index: 500; gap: 4px; background: #fff; border-radius: 6px; padding: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.uni-root.editing .uni-tools { display: flex; }
+.uni-tools button { border: 0; background: var(--uni-soft); color: var(--uni-primary); font: 600 12px/1 system-ui; min-width: 28px; height: 28px; border-radius: 4px; cursor: pointer; }
+.uni-tools span { font: 600 11px/28px system-ui; color: #5a5f73; padding: 0 4px; }
+.uni-panel { display: none; margin: 0 18px; padding: 16px 18px; background: #fff; border-radius: var(--uni-radius); border: 2px solid var(--uni-accent); }
+.uni-root.editing .uni-panel { display: block; }
+.uni-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; }
+.uni-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #3a3f55; }
+.uni-panel input[type=color] { width: 100%; height: 34px; border: 1px solid #c9ccd6; border-radius: 4px; padding: 2px; background: #fff; }
+.uni-panel select, .uni-panel input[type=range] { font: inherit; padding: 5px; }
+.uni-panel h3 { font-size: 15px; margin: 14px 0 8px; }
+.uni-addlist { display: flex; flex-wrap: wrap; gap: 8px; }
+.uni-addlist button { font-size: 13px; }
+
+/* ---- news ---- */
+.uni-news { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.uni-news li { display: grid; grid-template-columns: 6px 1fr; gap: 12px; }
+.uni-news li::before { content: ""; background: var(--uni-soft); border-radius: 3px; }
+.uni-news b { display: block; color: var(--uni-primary); }
+.uni-news small { color: #5a5f73; }
+.uni-news p { margin: 4px 0 0; font-size: 14px; }
+
+/* ---- events ---- */
+.uni-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.uni-ev { display: grid; grid-template-columns: 54px 1fr auto; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit;
+  border: 1px solid #e3e5ec; background: #fff; border-radius: var(--uni-radius); padding: 8px 10px; cursor: pointer; }
+.uni-ev:hover, .uni-ev.on { border-color: var(--uni-accent); background: color-mix(in srgb, var(--uni-soft) 35%, #fff); }
+.uni-ev-date { background: var(--uni-primary); color: #fff; border-radius: 4px; text-align: center; padding: 5px 0; line-height: 1.1; }
+.uni-ev-date b { display: block; font-size: 20px; }
+.uni-ev-date small { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.uni-ev-t b { color: var(--uni-primary); display: block; }
+.uni-ev-t small { color: #5a5f73; }
+.uni-ev-n { font-size: 12px; font-weight: 700; color: var(--uni-deep); background: var(--uni-soft); border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
+
+/* ---- map ---- */
+.uni-map { height: 420px; border-radius: var(--uni-radius); overflow: hidden; }
+.uni-map-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #3a3f55; margin-top: 10px; }
+.uni-map-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 5px; }
+.uni-pin { background: var(--uni-primary); color: #fff; border: 2px solid #fff; border-radius: 50%; width: 28px !important; height: 28px !important;
+  display: grid; place-items: center; font: 700 13px/1 system-ui; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.uni-pin.on { background: var(--uni-accent); transform: scale(1.2); }
+
+/* ---- offers ---- */
+.uni-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.uni-offer { border-radius: var(--uni-radius); padding: 16px; background: var(--c, var(--uni-soft)); color: var(--uni-primary); display: flex; flex-direction: column; gap: 6px; }
+.uni-offer small { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; opacity: .8; }
+.uni-offer b { font-family: var(--uni-head); font-size: 17px; }
+.uni-offer p { margin: 0; font-size: 14px; flex: 1; }
+.uni-offer .uni-btn { align-self: flex-start; margin-top: 6px; }
+.uni-tag-alumni { font-size: 12px; font-weight: 700; color: var(--uni-deep); }
+
+/* ---- stats ---- */
+.uni-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.uni-stat { background: var(--uni-primary); color: #fff; border-radius: var(--uni-radius); padding: 14px; }
+.uni-stat b { display: block; font: 700 26px/1.1 var(--uni-head); }
+.uni-stat small { opacity: .85; }
+
+/* ---- quiz / poll / survey / game ---- */
+.uni-q { font-weight: 600; margin: 0 0 10px; }
+.uni-opts { display: grid; gap: 8px; }
+.uni-opt { font: inherit; text-align: left; padding: 9px 12px; border-radius: var(--uni-radius); border: 1px solid #d5d8e2; background: #fff; cursor: pointer; color: var(--uni-ink); position: relative; overflow: hidden; }
+.uni-opt:hover:not(:disabled) { border-color: var(--uni-accent); }
+.uni-opt.right { background: #e3f4e6; border-color: #2f8a46; }
+.uni-opt.wrong { background: #fbe4e1; border-color: #b4321f; }
+.uni-opt .bar { position: absolute; inset: 0 auto 0 0; background: var(--uni-soft); z-index: 0; transition: width .5s; }
+.uni-opt span { position: relative; }
+.uni-meta { font-size: 13px; color: #5a5f73; margin-top: 10px; }
+.uni-survey { display: grid; gap: 12px; }
+.uni-survey label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
+.uni-survey select, .uni-survey textarea, .uni-survey input { font: inherit; padding: 8px; border-radius: 4px; border: 1px solid #c9ccd6; }
+.uni-scale { display: flex; gap: 6px; }
+.uni-scale button { flex: 1; font: inherit; padding: 8px 0; border: 1px solid #c9ccd6; background: #fff; border-radius: 4px; cursor: pointer; }
+.uni-scale button[aria-pressed=true] { background: var(--uni-primary); color: #fff; border-color: var(--uni-primary); }
+.uni-memory { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.uni-card { aspect-ratio: 1; border: 0; border-radius: var(--uni-radius); background: var(--uni-primary); color: transparent; font-size: 26px; cursor: pointer; }
+.uni-card.up, .uni-card.done { background: var(--uni-soft); color: var(--uni-primary); }
+.uni-card.done { background: var(--uni-highlight); }
+.uni-text [contenteditable=true] { outline: 1px dashed var(--uni-accent); padding: 4px; }
+.uni-text p { margin: 0 0 8px; }
+
+/* Rail: a university listed under "University Area" (js/app.js RAIL_ITEMS, 4th field 'sub'). */
+.uc-rail-link.uc-rail-sub { padding-top: 6px; padding-bottom: 6px; padding-left: 30px; font-size: 13px; }
+.uc-rail-link.uc-rail-sub .uc-rail-dot { transform: scale(.7); }
+.uc-rail-link.uc-rail-open { color: var(--uc-bg, #faf9f6); }
